@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""SubQ System Monitor application entry point."""
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtQml import QQmlApplicationEngine
+
+from backend import Metrics
+
+
+def main() -> int:
+    application = QGuiApplication(sys.argv)
+    application.setApplicationName("vitals")
+    application.setApplicationDisplayName("Vitals")
+    application.setDesktopFileName("vitals")
+
+    base = Path(__file__).resolve().parent
+    application.setWindowIcon(QIcon(str(base / "icons" / "vitals.svg")))
+
+    engine = QQmlApplicationEngine()
+    metrics = Metrics()
+    engine.rootContext().setContextProperty("backend", metrics)
+    engine.rootContext().setContextProperty(
+        "systemDark",
+        application.styleHints().colorScheme() != Qt.ColorScheme.Light,
+    )
+
+    qml_file = base / "qml" / "Main.qml"
+    engine.load(QUrl.fromLocalFile(str(qml_file)))
+    if not engine.rootObjects():
+        return 1
+    return application.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

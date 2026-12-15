@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vitals
+GenericName=System Monitor
+Comment=Minimal system monitor dashboard
+Exec=@EXEC@
+Icon=vitals
+Terminal=false
+Categories=System;Monitor;
+Keywords=monitor;system;cpu;ram;gpu;network;vitals;
+StartupWMClass=vitals
