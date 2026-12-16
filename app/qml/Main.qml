@@ -92,6 +92,21 @@ Window {
             onDoubleTapped: win.darkMode = !win.darkMode
         }
 
+        // Premium touch: a hairline highlight across the top edge.
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 1
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: win.darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.05) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18

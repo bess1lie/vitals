@@ -1,20 +1,20 @@
 .pragma library
 
 var dark = {
-    "window": "#070B0F",
-    "cardTop": "#121A21",
-    "cardBottom": "#0B1015",
-    "cardBorder": "#14FFFFFF",
-    "tile": "#08FFFFFF",
-    "tileBorder": "#10FFFFFF",
-    "text": "#E8F1F4",
-    "dim": "#8FE8F1F4",
-    "faint": "#57E8F1F4",
-    "accent": "#5FD3C4",
-    "accentSoft": "#295FD3C4",
-    "warn": "#E9A85C",
-    "crit": "#FF6E6E",
-    "good": "#7BD88F"
+    "window": "#05080B",
+    "cardTop": "#111920",
+    "cardBottom": "#0A0F14",
+    "cardBorder": "#1AFFFFFF",
+    "tile": "#0BFFFFFF",
+    "tileBorder": "#17FFFFFF",
+    "text": "#E9F1F5",
+    "dim": "#A3E9F1F5",
+    "faint": "#6EE9F1F5",
+    "accent": "#5ED3C3",
+    "accentSoft": "#2E5ED3C3",
+    "warn": "#E5A96B",
+    "crit": "#F97A7A",
+    "good": "#82D69B"
 }
 
 var light = {
