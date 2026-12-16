@@ -80,6 +80,7 @@ def parse_nvidia_smi(output: str) -> dict:
             result[key] = sum(values)
         else:
             result[key] = max(values)
+    result["count"] = len(lines)
     return result
 
 
@@ -258,6 +259,7 @@ class Metrics(QObject):
             "gpuVramTotal": self._gpu.get("vramTotal"),
             "gpuClock": self._gpu.get("clock"),
             "gpuFan": self._gpu.get("fan"),
+            "gpuCount": self._gpu.get("count"),
             "load": os.getloadavg()[0] if hasattr(os, "getloadavg") else 0.0,
             "ioPressure": self._read_io_pressure(),
             "ip": self._ip,

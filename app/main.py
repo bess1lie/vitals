@@ -15,6 +15,8 @@ def main() -> int:
     application = QGuiApplication(sys.argv)
     application.setApplicationName("vitals")
     application.setApplicationDisplayName("Vitals")
+    application.setOrganizationName("Vitals")
+    application.setOrganizationDomain("vitals.local")
     application.setDesktopFileName("vitals")
 
     base = Path(__file__).resolve().parent

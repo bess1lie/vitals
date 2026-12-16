@@ -1,17 +1,22 @@
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp(prefix="vitals-tests-"))
+
+from PySide6.QtGui import QGuiApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 import backend  # noqa: E402
 from backend import Metrics, parse_nvidia_smi  # noqa: E402
 
-_APP = QCoreApplication.instance() or QCoreApplication([])
+_APP = QGuiApplication.instance() or QGuiApplication([])
 GIB = 1024 ** 3
 
 
@@ -71,6 +76,7 @@ class RatesTest(unittest.TestCase):
 class NvidiaTest(unittest.TestCase):
     def test_single_gpu(self):
         result = parse_nvidia_smi("10, 45, 30.5, 700, 6144, 1200, 20, 125")
+        self.assertEqual(result["count"], 1)
         self.assertEqual(result["usage"], 10.0)
         self.assertEqual(result["temp"], 45.0)
         self.assertEqual(result["power"], 30.5)
@@ -84,6 +90,7 @@ class NvidiaTest(unittest.TestCase):
         output = "10, 45, 30.5, 700, 6144, 1200, 20, 125\n90, 60, 40.0, 800, 8192, 900, 40, 150"
         result = parse_nvidia_smi(output)
         # Sums for memory and power, peaks for the rest.
+        self.assertEqual(result["count"], 2)
         self.assertEqual(result["power"], 70.5)
         self.assertEqual(result["vramUsed"], 1500.0)
         self.assertEqual(result["vramTotal"], 14336.0)

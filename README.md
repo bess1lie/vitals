@@ -131,15 +131,14 @@ app/
   icons/vitals.svg  application icon
   qml/
     Main.qml        window, grid layout, sections
-    MetricRow.qml   label + sparkline + value slots
+    MetricRow.qml   headline value, full-width graph, wrapping details
     Sparkline.qml   Canvas sparkline with gap handling
-    DetailRow.qml   wrapping secondary metrics line
     SectionTile.qml tile frame
     MText.qml       themed text
     Format.js       formatting helpers
     Themes.js       dark / light palettes
 docs/screenshot.png README screenshot
-tests/              backend unit tests
+tests/              backend and QML loading tests
 install.sh          environment check, icon and menu entry
 uninstall.sh        removes icon and menu entry
 enable-cpu-power.sh makes RAPL readable for the user

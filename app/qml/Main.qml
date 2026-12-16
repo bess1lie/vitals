@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
-import Qt.labs.settings
+import QtCore
 import "Format.js" as Fmt
 import "Themes.js" as Themes
 
@@ -73,10 +73,10 @@ Window {
         readonly property color accent: win.palette.accent
         readonly property color accentSoft: win.palette.accentSoft
         readonly property color textColor: win.palette.text
-        readonly property color dim: win.palette.dim
+        readonly property color dimColor: win.palette.dim
         readonly property color faintColor: win.palette.faint
-        readonly property color warn: win.palette.warn
-        readonly property color crit: win.palette.crit
+        readonly property color warnColor: win.palette.warn
+        readonly property color critColor: win.palette.crit
         readonly property string fontFamily: "JetBrains Mono"
         readonly property int fTiny: win.scaledFont(13)
         readonly property int fSmall: win.scaledFont(16)
@@ -90,6 +90,25 @@ Window {
 
     function scaledFont(base) {
         return Math.max(8, Math.round(base * scaleFactor))
+    }
+
+    function parts(list) {
+        var result = []
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].text !== undefined && String(list[i].text).length > 0) {
+                result.push(list[i])
+            }
+        }
+        return result
+    }
+
+    function addressParts() {
+        var address = String(snap.ip || "")
+        var space = address.indexOf(" ")
+        if (space <= 0) {
+            return [{ text: "no address" }]
+        }
+        return [{ text: address.substring(0, space) }, { text: address.substring(space + 1) }]
     }
 
     Rectangle {
@@ -295,7 +314,7 @@ Window {
                 MText {
                     theme: themeTokens
                     font.pixelSize: themeTokens.fTiny
-                    color: themeTokens.crit
+                    color: themeTokens.critColor
                     opacity: 0.85
                     visible: win.snap.sources !== undefined && !win.snap.sources.gpu
                     text: "· gpu n/a"
@@ -322,19 +341,13 @@ Window {
                 sparkValues: win.snap.cpuHistory || []
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.cpuUsage)
-                secondaryText: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--"
-                tertiaryText: Fmt.temperature(win.snap.cpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dim)
-                quaternaryText: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : ""
-                quaternaryColor: themeTokens.faintColor
-            }
-
-            DetailRow {
-                theme: themeTokens
-                parts: [
+                extraParts: win.parts([
+                    { text: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--" },
+                    { text: Fmt.temperature(win.snap.cpuTemp), color: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor) },
+                    { text: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : "" },
                     { text: (win.snap.coreCount || 0) + " threads" },
                     { text: "wait " + Fmt.percent(win.snap.cpuWait) }
-                ]
+                ])
             }
         }
     }
@@ -352,16 +365,12 @@ Window {
                 sparkValues: win.snap.ramHistory || []
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.ramPercent)
-                secondaryText: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal)
-            }
-
-            DetailRow {
-                theme: themeTokens
-                parts: [
+                extraParts: win.parts([
+                    { text: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal) },
                     { text: "cache " + Fmt.gib(win.snap.ramCache) + " GiB" },
                     { text: "swap " + Fmt.percent(win.snap.swapPercent) + " " + Fmt.gibPair(win.snap.swapUsed, win.snap.swapTotal) },
                     { text: (win.snap.processCount || 0) + " procs" }
-                ]
+                ])
             }
         }
     }
@@ -379,35 +388,16 @@ Window {
                 sparkValues: win.snap.gpuHistory || []
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.gpuUsage)
-                tertiaryText: Fmt.temperature(win.snap.gpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dim)
-                quaternaryText: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "--"
-                quaternaryColor: themeTokens.dim
-            }
-
-            DetailRow {
-                theme: themeTokens
-                parts: {
-                    var result = []
-                    if (Fmt.isNumber(win.snap.gpuClock)) {
-                        result.push({ text: Math.round(win.snap.gpuClock) + " MHz" })
-                    }
-                    if (Fmt.isNumber(win.snap.gpuVramTotal)) {
-                        result.push({ text: Fmt.mibToGib(win.snap.gpuVramUsed).toFixed(1) + "/" + Fmt.mibToGib(win.snap.gpuVramTotal).toFixed(1) + " GiB" })
-                    }
-                    if (Fmt.isNumber(win.snap.gpuFan)) {
-                        result.push({ text: "fan " + Math.round(win.snap.gpuFan) + "%" })
-                    }
-                    if (Fmt.isNumber(win.snap.gpuPowerLimit)) {
-                        result.push({ text: "limit " + Math.round(win.snap.gpuPowerLimit) + " W" })
-                    }
-                    if (result.length === 0) {
-                        result.push({ text: "no NVIDIA GPU" })
-                    } else {
-                        result.push({ text: "aggregated" })
-                    }
-                    return result
-                }
+                extraParts: win.parts([
+                    { text: Fmt.temperature(win.snap.gpuTemp), color: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor) },
+                    { text: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "" },
+                    { text: Fmt.isNumber(win.snap.gpuClock) ? Math.round(win.snap.gpuClock) + " MHz" : "" },
+                    { text: Fmt.isNumber(win.snap.gpuVramTotal) ? Fmt.mibToGib(win.snap.gpuVramUsed).toFixed(1) + "/" + Fmt.mibToGib(win.snap.gpuVramTotal).toFixed(1) + " GiB" : "" },
+                    { text: Fmt.isNumber(win.snap.gpuFan) ? "fan " + Math.round(win.snap.gpuFan) + "%" : "" },
+                    { text: Fmt.isNumber(win.snap.gpuPowerLimit) ? "limit " + Math.round(win.snap.gpuPowerLimit) + " W" : "" },
+                    { text: win.snap.gpuCount > 1 ? win.snap.gpuCount + " GPUs aggregated" : "" },
+                    { text: win.snap.sources !== undefined && !win.snap.sources.gpu ? "no NVIDIA GPU" : "" }
+                ])
             }
         }
     }
@@ -424,25 +414,11 @@ Window {
                 label: "NET"
                 sparkValues: win.snap.netDownHistory || []
                 sparkValues2: win.snap.netUpHistory || []
-                lineColor2: themeTokens.warn
+                lineColor2: themeTokens.warnColor
                 primaryText: "↓ " + Fmt.rate(win.snap.netDown)
                 secondaryText: "↑ " + Fmt.rate(win.snap.netUp)
-            }
-
-            DetailRow {
-                theme: themeTokens
-                parts: {
-                    var address = win.snap.ip || ""
-                    var space = address.indexOf(" ")
-                    var result = []
-                    if (space > 0) {
-                        result.push({ text: address.substring(0, space) })
-                        result.push({ text: address.substring(space + 1) })
-                    } else {
-                        result.push({ text: "no address" })
-                    }
-                    return result
-                }
+                secondaryColor: themeTokens.warnColor
+                extraParts: win.addressParts()
             }
         }
     }
@@ -459,10 +435,12 @@ Window {
                 label: "STOR"
                 sparkValues: win.snap.diskReadHistory || []
                 sparkValues2: win.snap.diskWriteHistory || []
-                lineColor2: themeTokens.warn
+                lineColor2: themeTokens.warnColor
                 primaryText: Fmt.temperature(win.snap.nvmeTemp)
-                secondaryText: "R " + Fmt.rate(win.snap.diskRead)
-                tertiaryText: "W " + Fmt.rate(win.snap.diskWrite)
+                extraParts: win.parts([
+                    { text: "R " + Fmt.rate(win.snap.diskRead) },
+                    { text: "W " + Fmt.rate(win.snap.diskWrite) }
+                ])
             }
 
             ColumnLayout {
@@ -503,9 +481,9 @@ Window {
                                 height: parent.height
                                 radius: parent.radius
                                 color: modelData.percent >= 85
-                                    ? themeTokens.crit
+                                    ? themeTokens.critColor
                                     : modelData.percent >= 70
-                                        ? themeTokens.warn
+                                        ? themeTokens.warnColor
                                         : themeTokens.accent
                             }
                         }
