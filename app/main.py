@@ -23,9 +23,11 @@ def main() -> int:
     engine = QQmlApplicationEngine()
     metrics = Metrics()
     engine.rootContext().setContextProperty("backend", metrics)
-    engine.rootContext().setContextProperty(
-        "systemDark",
-        application.styleHints().colorScheme() != Qt.ColorScheme.Light,
+
+    hints = application.styleHints()
+    metrics.set_system_dark(hints.colorScheme() != Qt.ColorScheme.Light)
+    hints.colorSchemeChanged.connect(
+        lambda: metrics.set_system_dark(hints.colorScheme() != Qt.ColorScheme.Light)
     )
 
     qml_file = base / "qml" / "Main.qml"

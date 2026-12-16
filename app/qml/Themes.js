@@ -12,10 +12,10 @@ var dark = {
     "text": "#EDE4D3",
     "dim": "#B3EDE4D3",
     "faint": "#80EDE4D3",
-    "accent": "#D98E5F",
-    "accentSoft": "#2ED98E5F",
-    "warn": "#E0B45C",
-    "crit": "#D96A5F"
+    "accent": "#84B8CC",
+    "accentSoft": "#2E84B8CC",
+    "warn": "#C99BA5",
+    "crit": "#D97A7A"
 }
 
 var light = {
@@ -28,10 +28,10 @@ var light = {
     "text": "#221C15",
     "dim": "#BF221C15",
     "faint": "#8C221C15",
-    "accent": "#9C5528",
-    "accentSoft": "#2E9C5528",
-    "warn": "#8F6218",
-    "crit": "#A63D35"
+    "accent": "#2F6B80",
+    "accentSoft": "#2E2F6B80",
+    "warn": "#8A4A58",
+    "crit": "#B04747"
 }
 
 function palette(isDark) {

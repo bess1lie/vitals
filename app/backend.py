@@ -41,6 +41,7 @@ def run_command(args: list[str], timeout: float = 3.0) -> str:
 
 class Metrics(QObject):
     snapshotChanged = Signal()
+    systemDarkChanged = Signal()
 
     def __init__(self, history_length: int = HISTORY_LENGTH) -> None:
         super().__init__()
@@ -68,6 +69,7 @@ class Metrics(QObject):
         self._cpu_wait = 0.0
         self._process_count = 0
         self._paused = False
+        self._system_dark = True
 
         psutil.cpu_percent(None)  # prime the non-blocking counter
 
@@ -105,6 +107,17 @@ class Metrics(QObject):
     def snapshot(self) -> dict:
         return self._snapshot
 
+    @Property(bool, notify=systemDarkChanged)
+    def systemDark(self) -> bool:
+        return self._system_dark
+
+    @Slot(bool)
+    def set_system_dark(self, dark: bool) -> None:
+        """Tracks the desktop colour scheme so the UI can follow it live."""
+        if dark != self._system_dark:
+            self._system_dark = dark
+            self.systemDarkChanged.emit()
+
     @Slot(bool)
     def set_paused(self, paused: bool) -> None:
         """Stops every timer while the window is minimised."""
@@ -131,7 +144,8 @@ class Metrics(QObject):
     # Data collection ---------------------------------------------------
     def _push(self, key: str, value) -> list:
         history = self._history[key]
-        history.append(float(value) if value is not None else 0.0)
+        if value is not None:
+            history.append(float(value))
         return list(history)
 
     def _rates(self) -> tuple[float, float, float, float]:
@@ -160,13 +174,14 @@ class Metrics(QObject):
         swap = psutil.swap_memory()
         down, up, disk_read, disk_write = self._rates()
 
+        temperatures = self._temperatures()
         self._fans = self._read_fans()
         watts = self._read_cpu_watts()
 
         snapshot = {
             "cpuUsage": cpu,
             "cpuWait": self._read_cpu_wait(),
-            "cpuTemp": self._read_cpu_temp(),
+            "cpuTemp": self._cpu_temp(temperatures),
             "cpuFreq": self._read_cpu_freq(),
             "cpuWatts": watts,
             "coreCount": psutil.cpu_count(logical=True),
@@ -181,7 +196,7 @@ class Metrics(QObject):
             "netUp": up,
             "diskRead": disk_read,
             "diskWrite": disk_write,
-            "nvmeTemp": self._read_nvme_temp(),
+            "nvmeTemp": self._nvme_temp(temperatures),
             "gpuUsage": self._gpu.get("usage"),
             "gpuTemp": self._gpu.get("temp"),
             "gpuPower": self._gpu.get("power"),
@@ -215,8 +230,7 @@ class Metrics(QObject):
         except Exception:
             return {}
 
-    def _read_cpu_temp(self):
-        temperatures = self._temperatures()
+    def _cpu_temp(self, temperatures):
         entries = temperatures.get("coretemp", [])
         package = None
         hottest = None
@@ -241,8 +255,7 @@ class Metrics(QObject):
         self._previous_cpu_iowait = iowait
         return self._cpu_wait
 
-    def _read_nvme_temp(self):
-        temperatures = self._temperatures()
+    def _nvme_temp(self, temperatures):
         for chip, entries in temperatures.items():
             if chip.startswith("nvme") and entries:
                 return max(entry.current for entry in entries)
@@ -301,27 +314,32 @@ class Metrics(QObject):
             "--query-gpu=utilization.gpu,temperature.gpu,power.draw,memory.used,memory.total,clocks.sm,fan.speed,power.limit",
             "--format=csv,noheader,nounits",
         ])
-        line = output.strip().splitlines()[0] if output.strip() else ""
-        if not line:
+        lines = [line for line in output.strip().splitlines() if line.strip()]
+        if not lines:
+            self._gpu = {}
             return
-        parts = [part.strip() for part in line.split(",")]
 
-        def number(index):
+        def number(parts, index):
             try:
                 return float(parts[index])
             except (ValueError, IndexError):
                 return None
 
-        self._gpu = {
-            "usage": number(0),
-            "temp": number(1),
-            "power": number(2),
-            "vramUsed": number(3),
-            "vramTotal": number(4),
-            "clock": number(5),
-            "fan": number(6),
-            "powerLimit": number(7),
-        }
+        # Several GPUs are aggregated: sums for memory and power, peaks for the rest.
+        summed = {"power": 0.0, "vramUsed": 0.0, "vramTotal": 0.0}
+        peaked = {"usage": None, "temp": None, "clock": None, "fan": None, "powerLimit": None}
+        for line in lines:
+            parts = [part.strip() for part in line.split(",")]
+            for key, index in (("usage", 0), ("temp", 1), ("power", 2), ("vramUsed", 3),
+                               ("vramTotal", 4), ("clock", 5), ("fan", 6), ("powerLimit", 7)):
+                value = number(parts, index)
+                if value is None:
+                    continue
+                if key in summed:
+                    summed[key] += value
+                elif peaked[key] is None or value > peaked[key]:
+                    peaked[key] = value
+        self._gpu = {**peaked, **summed}
 
     def _poll_processes(self) -> None:
         now = time.monotonic()
@@ -361,18 +379,31 @@ class Metrics(QObject):
 
     def _poll_mounts(self) -> None:
         result = []
-        for mount, label in (("/", "/"), ("/mnt/DATA", "DATA")):
+        seen = set()
+        for partition in psutil.disk_partitions(all=False):
+            mount = partition.mountpoint
+            # Bind mounts and btrfs subvolumes share the same device.
+            if mount in seen or partition.device in seen or partition.fstype in ("squashfs", "tmpfs", "devtmpfs", "overlay"):
+                continue
+            seen.add(mount)
+            seen.add(partition.device)
             try:
                 usage = psutil.disk_usage(mount)
             except OSError:
                 continue
+            # Tiny partitions are boot or firmware areas, not interesting here.
+            if usage.total < 4 * 1024 ** 3:
+                continue
+            label = "/" if mount == "/" else mount.rstrip("/").split("/")[-1]
             result.append({
                 "name": label,
+                "mount": mount,
                 "percent": usage.percent,
                 "used": usage.used,
                 "total": usage.total,
             })
-        self._mounts = result
+        result.sort(key=lambda item: (item["mount"] != "/", -item["total"]))
+        self._mounts = result[:4]
 
     def _poll_ip(self) -> None:
         output = run_command(["ip", "-o", "-4", "addr", "show", "scope", "global"])
@@ -381,3 +412,4 @@ class Metrics(QObject):
             if match:
                 self._ip = match.group(1) + " " + match.group(2)
                 return
+        self._ip = ""

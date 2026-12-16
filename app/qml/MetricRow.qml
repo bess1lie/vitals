@@ -55,36 +55,48 @@ RowLayout {
         lineWidth: row.sparkLineWidth
     }
 
-    MText {
-        visible: text.length > 0
-        theme: row.theme
-        text: row.primaryText
-        font.pixelSize: row.theme ? row.theme.fValue : 13
-        font.weight: Font.DemiBold
+    // Values live in a fixed-width block so a changing number never resizes
+    // the sparkline or shifts the row.
+    RowLayout {
+        Layout.preferredWidth: Math.round(row.width * 0.5)
         Layout.alignment: Qt.AlignVCenter
-    }
+        spacing: row.spacing
 
-    MText {
-        visible: text.length > 0
-        theme: row.theme
-        dim: true
-        text: row.secondaryText
-        Layout.alignment: Qt.AlignVCenter
-    }
+        Item {
+            Layout.fillWidth: true
+        }
 
-    MText {
-        visible: text.length > 0
-        theme: row.theme
-        text: row.tertiaryText
-        color: row.tertiaryColor
-        Layout.alignment: Qt.AlignVCenter
-    }
+        MText {
+            visible: text.length > 0
+            theme: row.theme
+            text: row.primaryText
+            font.pixelSize: row.theme ? row.theme.fValue : 13
+            font.weight: Font.DemiBold
+            Layout.alignment: Qt.AlignVCenter
+        }
 
-    MText {
-        visible: text.length > 0
-        theme: row.theme
-        text: row.quaternaryText
-        color: row.quaternaryColor
-        Layout.alignment: Qt.AlignVCenter
+        MText {
+            visible: text.length > 0
+            theme: row.theme
+            dim: true
+            text: row.secondaryText
+            Layout.alignment: Qt.AlignVCenter
+        }
+
+        MText {
+            visible: text.length > 0
+            theme: row.theme
+            text: row.tertiaryText
+            color: row.tertiaryColor
+            Layout.alignment: Qt.AlignVCenter
+        }
+
+        MText {
+            visible: text.length > 0
+            theme: row.theme
+            text: row.quaternaryText
+            color: row.quaternaryColor
+            Layout.alignment: Qt.AlignVCenter
+        }
     }
 }

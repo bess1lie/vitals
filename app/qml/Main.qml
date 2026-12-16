@@ -25,7 +25,7 @@ Window {
     }
 
     // Follows the system colour scheme until the user toggles it (T or double click).
-    property bool darkMode: systemDark
+    property bool darkMode: backend.systemDark
     readonly property var palette: Themes.palette(darkMode)
 
     Shortcut {
@@ -43,8 +43,8 @@ Window {
     readonly property real gridSpacing: Math.round(scaleFactor * 12)
     readonly property real cellHeight: Math.max(80, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
     readonly property var chartColors: darkMode
-        ? ["#D98E5F", "#7FA0A8", "#C9B26B"]
-        : ["#A85E2E", "#4F6E78", "#8A7428"]
+        ? ["#84B8CC", "#C99BA5", "#A8C99B"]
+        : ["#2F6B80", "#8A4A58", "#5E7A4E"]
 
     // Shared auto-scale for the history chart, so the three series stay comparable.
     readonly property real chartMax: {
@@ -76,10 +76,10 @@ Window {
         readonly property color warnColor: win.palette.warn
         readonly property color critColor: win.palette.crit
         readonly property string fontFamily: "JetBrains Mono"
-        readonly property int fTiny: win.scaledFont(12)
-        readonly property int fSmall: win.scaledFont(15)
-        readonly property int fValue: win.scaledFont(18)
-        readonly property real labelWidth: Math.round(win.scaledFont(15) * 3.6)
+        readonly property int fTiny: win.scaledFont(13)
+        readonly property int fSmall: win.scaledFont(16)
+        readonly property int fValue: win.scaledFont(20)
+        readonly property real labelWidth: Math.round(win.scaledFont(16) * 3.6)
         readonly property bool showLabels: true
         readonly property bool sparkFilled: true
         readonly property real sparkLineWidth: 2
@@ -277,33 +277,16 @@ Window {
         SectionTile {
             theme: themeTokens
 
-            Metric {
-                id: cpuUsage
-                sensorId: "cpu/all/usage"
-            }
-
-            Metric {
-                id: cpuFrequency
-                sensorId: "cpu/all/averageFrequency"
-                trackHistory: false
-            }
-
-            Metric {
-                id: cpuTemperature
-                sensorId: "cpu/all/averageTemperature"
-                trackHistory: false
-            }
-
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "CPU"
-                sparkValues: cpuUsage.history
+                sparkValues: win.snap.cpuHistory || []
                 fixedMax: 100
-                primaryText: Fmt.percent(cpuUsage.value)
-                secondaryText: cpuFrequency.formattedValue
-                tertiaryText: Fmt.temperature(cpuTemperature.value)
-                tertiaryColor: Fmt.temperatureColor(cpuTemperature.value, themeTokens.dimColor)
+                primaryText: Fmt.percent(win.snap.cpuUsage)
+                secondaryText: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--"
+                tertiaryText: Fmt.temperature(win.snap.cpuTemp)
+                tertiaryColor: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor)
                 quaternaryText: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : ""
                 quaternaryColor: themeTokens.faintColor
             }
@@ -324,28 +307,14 @@ Window {
         SectionTile {
             theme: themeTokens
 
-            Metric {
-                id: ramUsed
-                sensorId: "memory/physical/used"
-                valueTransform: function (value) {
-                    return ramTotal.value > 0 ? value / ramTotal.value * 100 : NaN
-                }
-            }
-
-            Metric {
-                id: ramTotal
-                sensorId: "memory/physical/total"
-                trackHistory: false
-            }
-
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "RAM"
-                sparkValues: ramUsed.history
+                sparkValues: win.snap.ramHistory || []
                 fixedMax: 100
-                primaryText: Fmt.percent(ramUsed.value)
-                secondaryText: Fmt.joinedValues(ramUsed.formattedValue, ramTotal.formattedValue)
+                primaryText: Fmt.percent(win.snap.ramPercent)
+                secondaryText: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal)
             }
 
             DetailRow {
@@ -365,33 +334,16 @@ Window {
         SectionTile {
             theme: themeTokens
 
-            Metric {
-                id: gpuUsage
-                sensorId: "gpu/gpu0/usage"
-            }
-
-            Metric {
-                id: gpuTemperature
-                sensorId: "gpu/gpu0/temperature"
-                trackHistory: false
-            }
-
-            Metric {
-                id: gpuPower
-                sensorId: "gpu/gpu0/power"
-                trackHistory: false
-            }
-
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "GPU"
-                sparkValues: gpuUsage.history
+                sparkValues: win.snap.gpuHistory || []
                 fixedMax: 100
-                primaryText: Fmt.percent(gpuUsage.value)
-                tertiaryText: Fmt.temperature(gpuTemperature.value)
-                tertiaryColor: Fmt.temperatureColor(gpuTemperature.value, themeTokens.dimColor)
-                quaternaryText: Fmt.isNumber(gpuPower.value) ? gpuPower.value.toFixed(0) + " W" : "--"
+                primaryText: Fmt.percent(win.snap.gpuUsage)
+                tertiaryText: Fmt.temperature(win.snap.gpuTemp)
+                tertiaryColor: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor)
+                quaternaryText: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "--"
                 quaternaryColor: themeTokens.dimColor
             }
 
@@ -423,24 +375,14 @@ Window {
         SectionTile {
             theme: themeTokens
 
-            Metric {
-                id: netDown
-                sensorId: "network/all/download"
-            }
-
-            Metric {
-                id: netUp
-                sensorId: "network/all/upload"
-            }
-
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "NET"
-                sparkValues: netDown.history
-                sparkValues2: netUp.history
+                sparkValues: win.snap.netDownHistory || []
+                sparkValues2: win.snap.netUpHistory || []
                 lineColor2: themeTokens.warnColor
-                primaryText: "↓ " + (netDown.formattedValue.length > 0 ? netDown.formattedValue : "--")
+                primaryText: "↓ " + Fmt.rate(win.snap.netDown)
             }
 
             DetailRow {
@@ -457,65 +399,17 @@ Window {
         id: storageComponent
 
         SectionTile {
-            id: storageTile
-
             theme: themeTokens
-
-            Metric {
-                id: nvmeTemperature
-                sensorId: "lmsensors/nvme-pci-0200/temp1"
-                trackHistory: false
-            }
-
-            Metric {
-                id: diskRead
-                sensorId: "disk/all/read"
-            }
-
-            Metric {
-                id: diskWrite
-                sensorId: "disk/all/write"
-            }
-
-            ExecSource {
-                id: df
-                onFinished: function (output, errorOutput, exitCode) {
-                    var lines = String(output).split("\n")
-                    var parsed = []
-                    for (var i = 1; i < lines.length; i++) {
-                        var fields = lines[i].trim().split(/\s+/)
-                        if (fields.length >= 6) {
-                            parsed.push({
-                                mount: fields[5],
-                                usedPercent: parseInt(fields[4], 10),
-                                used: Number(fields[2]),
-                                total: Number(fields[1])
-                            })
-                        }
-                    }
-                    storageTile.mounts = parsed
-                }
-            }
-
-            Timer {
-                interval: 15000
-                repeat: true
-                running: true
-                triggeredOnStart: true
-                onTriggered: df.run("df -P -B1 / /mnt/DATA")
-            }
-
-            property var mounts: []
 
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "STOR"
-                sparkValues: diskRead.history
-                sparkValues2: diskWrite.history
+                sparkValues: win.snap.diskReadHistory || []
+                sparkValues2: win.snap.diskWriteHistory || []
                 lineColor2: themeTokens.warnColor
-                primaryText: Fmt.temperature(nvmeTemperature.value)
-                secondaryText: "R " + (diskRead.formattedValue.length > 0 ? diskRead.formattedValue : "--")
+                primaryText: Fmt.temperature(win.snap.nvmeTemp)
+                secondaryText: "R " + Fmt.rate(win.snap.diskRead)
             }
 
             RowLayout {
@@ -530,11 +424,11 @@ Window {
                     theme: themeTokens
                     faint: true
                     font.pixelSize: themeTokens.fTiny
-                    text: "W " + (diskWrite.formattedValue.length > 0 ? diskWrite.formattedValue : "--")
+                    text: "W " + Fmt.rate(win.snap.diskWrite)
                 }
 
                 Repeater {
-                    model: storageTile.mounts
+                    model: win.snap.mounts || []
 
                     delegate: RowLayout {
                         required property var modelData
@@ -545,7 +439,7 @@ Window {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
-                            text: modelData.mount === "/" ? "/" : modelData.mount.split("/").pop()
+                            text: modelData.name
                         }
 
                         Rectangle {
@@ -556,10 +450,10 @@ Window {
                             color: themeTokens.faintColor
 
                             Rectangle {
-                                width: parent.width * Math.min(1, Math.max(0, modelData.usedPercent / 100))
+                                width: parent.width * Math.min(1, Math.max(0, modelData.percent / 100))
                                 height: parent.height
                                 radius: parent.radius
-                                color: modelData.usedPercent >= 85 ? themeTokens.critColor : themeTokens.accent
+                                color: modelData.percent >= 85 ? themeTokens.critColor : themeTokens.accent
                             }
                         }
 
@@ -567,7 +461,7 @@ Window {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
-                            text: Math.round(modelData.usedPercent) + "%"
+                            text: Math.round(modelData.percent) + "%"
                         }
                     }
                 }
@@ -701,6 +595,8 @@ Window {
                                 theme: themeTokens
                                 text: Fmt.percent(modelData.value)
                                 font.pixelSize: themeTokens.fTiny
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: Math.round(themeTokens.fTiny * 2.8)
                             }
                         }
                     }

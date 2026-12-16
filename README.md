@@ -25,7 +25,8 @@ Qt Quick window with no background daemons.
 - Linux with a Wayland or X11 session
 - Python 3.10+
 - `PySide6` and `psutil`
-- Optional: `nvidia-smi` for NVIDIA GPU details, `iproute2` for the IP address
+- Optional: `nvidia-smi` for NVIDIA GPU details, `iproute2` for the IP address,
+  `JetBrains Mono` for the intended look (falls back to the system monospace font)
 
 ```bash
 pip install -r requirements.txt
@@ -36,7 +37,7 @@ sudo dnf install python3-pyside6 python3-psutil
 ## Install
 
 ```bash
-git clone <your-repo-url> vitals
+git clone https://github.com/bess1lie/vitals.git vitals
 cd vitals
 ./install.sh        # adds the icon and a menu entry to ~/.local/share
 ```
@@ -101,6 +102,7 @@ app/
     MText.qml       themed text
     Format.js       formatting helpers
     Themes.js       dark / light palettes
+docs/screenshot.png README screenshot
 install.sh          installs icon and menu entry
 enable-cpu-power.sh makes RAPL readable for the user
 ```
