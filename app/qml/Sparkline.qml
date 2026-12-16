@@ -1,8 +1,8 @@
 import QtQuick
 
 // Lightweight sparkline drawn on a Canvas.
-// The whole widget shares a handful of these, each repainted only when its
-// ring buffer changes (once per sensor tick), so the cost stays negligible.
+// Repainted only when the ring buffer changes, once per second.
+// Missing samples (null) become gaps in the line, never zeros.
 Canvas {
     id: spark
 
@@ -41,7 +41,7 @@ Canvas {
         }
         for (var i = 0; i < series.length; i++) {
             var value = Number(series[i])
-            if (isFinite(value) && value > result) {
+            if (series[i] !== null && isFinite(value) && value > result) {
                 result = value
             }
         }
@@ -66,41 +66,61 @@ Canvas {
         var dx = width / (series.length - 1)
         var usable = h - 2
 
-        var points = []
+        // Split into segments so missing samples become gaps.
+        var segments = []
+        var current = []
         for (var i = 0; i < series.length; i++) {
-            var raw = Number(series[i])
-            var value = isFinite(raw) ? Math.max(0, raw) : 0
-            points.push({
+            var sample = series[i]
+            if (sample === null || sample === undefined || !isFinite(Number(sample))) {
+                if (current.length > 0) {
+                    segments.push(current)
+                    current = []
+                }
+                continue
+            }
+            current.push({
                 x: i * dx,
-                y: h - 1 - Math.min(1, value / maxValue) * usable
+                y: h - 1 - Math.min(1, Math.max(0, Number(sample)) / maxValue) * usable
             })
         }
-
-        // Smooth curve through the sample midpoints.
-        ctx.beginPath()
-        ctx.moveTo(points[0].x, points[0].y)
-        for (var j = 1; j < points.length; j++) {
-            var midX = (points[j - 1].x + points[j].x) / 2
-            var midY = (points[j - 1].y + points[j].y) / 2
-            ctx.quadraticCurveTo(points[j - 1].x, points[j - 1].y, midX, midY)
+        if (current.length > 0) {
+            segments.push(current)
         }
-        ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y)
 
-        ctx.lineWidth = lineWidth
-        ctx.lineJoin = "round"
-        ctx.lineCap = "round"
-        ctx.strokeStyle = color
-        ctx.stroke()
+        var canFill = fill && segments.length === 1 && segments[0].length > 1
+        for (var s = 0; s < segments.length; s++) {
+            var points = segments[s]
+            if (points.length < 2) {
+                continue
+            }
 
-        if (fill) {
-            ctx.lineTo(width, h)
-            ctx.lineTo(0, h)
-            ctx.closePath()
-            var gradient = ctx.createLinearGradient(0, 0, 0, h)
-            gradient.addColorStop(0, Qt.rgba(color.r, color.g, color.b, 0.28))
-            gradient.addColorStop(1, Qt.rgba(color.r, color.g, color.b, 0.02))
-            ctx.fillStyle = gradient
-            ctx.fill()
+            // Smooth curve through the sample midpoints.
+            ctx.beginPath()
+            ctx.moveTo(points[0].x, points[0].y)
+            for (var j = 1; j < points.length; j++) {
+                var midX = (points[j - 1].x + points[j].x) / 2
+                var midY = (points[j - 1].y + points[j].y) / 2
+                ctx.quadraticCurveTo(points[j - 1].x, points[j - 1].y, midX, midY)
+            }
+            var last = points[points.length - 1]
+            ctx.lineTo(last.x, last.y)
+
+            ctx.lineWidth = lineWidth
+            ctx.lineJoin = "round"
+            ctx.lineCap = "round"
+            ctx.strokeStyle = color
+            ctx.stroke()
+
+            if (canFill) {
+                ctx.lineTo(width, h)
+                ctx.lineTo(0, h)
+                ctx.closePath()
+                var gradient = ctx.createLinearGradient(0, 0, 0, h)
+                gradient.addColorStop(0, Qt.rgba(color.r, color.g, color.b, 0.28))
+                gradient.addColorStop(1, Qt.rgba(color.r, color.g, color.b, 0.02))
+                ctx.fillStyle = gradient
+                ctx.fill()
+            }
         }
     }
 

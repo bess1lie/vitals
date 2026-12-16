@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""System metrics backend for the SubQ System Monitor application.
+"""System metrics backend for Vitals.
 
 Collects metrics once per second from procfs/sysfs via psutil, plus a few
-rare shell queries (nvidia-smi, ps, ip) and exposes everything as a single
+rare shell queries (nvidia-smi, ip) and exposes everything as a single
 QVariantMap property that QML binds to.
+
+Missing values are reported as None, never as a trustworthy zero.
 """
 
 from __future__ import annotations
@@ -19,6 +21,21 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 HISTORY_LENGTH = 60
 RAPL_PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
+
+# nvidia-smi CSV column -> (snapshot key, aggregation across GPUs)
+GPU_FIELDS = (
+    (0, "usage", "peak"),
+    (1, "temp", "peak"),
+    (2, "power", "sum"),
+    (3, "vramUsed", "sum"),
+    (4, "vramTotal", "sum"),
+    (5, "clock", "peak"),
+    (6, "fan", "peak"),
+    (7, "powerLimit", "peak"),
+)
+
+# hwmon chip names that expose a CPU package temperature.
+CPU_TEMP_CHIPS = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal")
 
 
 def read_text(path: str) -> str:
@@ -39,11 +56,38 @@ def run_command(args: list[str], timeout: float = 3.0) -> str:
     return result.stdout
 
 
+def parse_nvidia_smi(output: str) -> dict:
+    """Aggregates every GPU line: sums for memory and power, peaks for the rest.
+
+    Values the driver reports as N/A are simply left out; when no GPU reports
+    a value for a field it stays None instead of becoming a fake zero.
+    """
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    if not lines:
+        return {}
+    result = {}
+    for index, key, mode in GPU_FIELDS:
+        values = []
+        for line in lines:
+            parts = [part.strip() for part in line.split(",")]
+            try:
+                values.append(float(parts[index]))
+            except (ValueError, IndexError):
+                continue
+        if not values:
+            result[key] = None
+        elif mode == "sum":
+            result[key] = sum(values)
+        else:
+            result[key] = max(values)
+    return result
+
+
 class Metrics(QObject):
     snapshotChanged = Signal()
     systemDarkChanged = Signal()
 
-    def __init__(self, history_length: int = HISTORY_LENGTH) -> None:
+    def __init__(self, history_length: int = HISTORY_LENGTH, autostart: bool = True) -> None:
         super().__init__()
         self._history_length = history_length
         self._history = {
@@ -68,39 +112,42 @@ class Metrics(QObject):
         self._previous_cpu_iowait = None
         self._cpu_wait = 0.0
         self._process_count = 0
-        self._paused = False
         self._system_dark = True
+        self._paused = not autostart
 
         psutil.cpu_percent(None)  # prime the non-blocking counter
 
         self._light_timer = QTimer(self)
         self._light_timer.timeout.connect(self._tick)
-        self._light_timer.start(1000)
+        self._light_timer.setInterval(1000)
 
         self._gpu_timer = QTimer(self)
         self._gpu_timer.timeout.connect(self._poll_gpu)
-        self._gpu_timer.start(5000)
+        self._gpu_timer.setInterval(5000)
 
         self._process_timer = QTimer(self)
         self._process_timer.timeout.connect(self._poll_processes)
-        self._process_timer.start(5000)
+        self._process_timer.setInterval(5000)
 
         self._mount_timer = QTimer(self)
         self._mount_timer.timeout.connect(self._poll_mounts)
-        self._mount_timer.start(15000)
+        self._mount_timer.setInterval(15000)
 
         self._ip_timer = QTimer(self)
         self._ip_timer.timeout.connect(self._poll_ip)
-        self._ip_timer.start(60000)
+        self._ip_timer.setInterval(60000)
 
-        self._poll_gpu()
-        self._poll_processes()
-        self._poll_mounts()
-        self._poll_ip()
-        self._tick()
-        # Second process sample after a second so the TOP list is not empty
-        # for the first few seconds.
-        QTimer.singleShot(1000, self._poll_processes)
+        if autostart:
+            self._paused = False
+            self._start_timers()
+            self._poll_gpu()
+            self._poll_processes()
+            self._poll_mounts()
+            self._poll_ip()
+            self._tick()
+            # Second process sample after a second so the TOP list is not empty
+            # for the first few seconds.
+            QTimer.singleShot(1000, self._poll_processes)
 
     # Public QML API ----------------------------------------------------
     @Property("QVariantMap", notify=snapshotChanged)
@@ -120,32 +167,38 @@ class Metrics(QObject):
 
     @Slot(bool)
     def set_paused(self, paused: bool) -> None:
-        """Stops every timer while the window is minimised."""
+        """Stops every periodic task while the window is minimised."""
         if self._paused == paused:
             return
         self._paused = paused
-        timers = (
-            self._light_timer,
-            self._gpu_timer,
-            self._process_timer,
-            self._mount_timer,
-            self._ip_timer,
-        )
-        for timer in timers:
-            if paused:
-                timer.stop()
-            else:
-                timer.start()
-        if not paused:
+        if paused:
+            self._stop_timers()
+        else:
+            self._start_timers()
             self._previous_time = None
             self._previous_process_time = None
+            self._poll_gpu()
+            self._poll_processes()
+            self._poll_mounts()
+            self._poll_ip()
             self._tick()
+
+    def _start_timers(self) -> None:
+        for timer in (self._light_timer, self._gpu_timer, self._process_timer, self._mount_timer, self._ip_timer):
+            timer.start()
+
+    def _stop_timers(self) -> None:
+        for timer in (self._light_timer, self._gpu_timer, self._process_timer, self._mount_timer, self._ip_timer):
+            timer.stop()
+
+    def is_paused(self) -> bool:
+        return self._paused
 
     # Data collection ---------------------------------------------------
     def _push(self, key: str, value) -> list:
+        """History keeps one slot per tick; missing samples are stored as None."""
         history = self._history[key]
-        if value is not None:
-            history.append(float(value))
+        history.append(float(value) if value is not None else None)
         return list(history)
 
     def _rates(self) -> tuple[float, float, float, float]:
@@ -213,9 +266,15 @@ class Metrics(QObject):
             "mounts": self._mounts,
             "top": self._top,
             "fans": self._fans,
+            "sources": {
+                "gpu": any(value is not None for value in self._gpu.values()),
+                "network": bool(self._ip),
+                "sensors": bool(temperatures) or bool(self._fans),
+                "rapl": watts is not None,
+            },
             "cpuHistory": self._push("cpu", cpu),
             "ramHistory": self._push("ram", memory.percent),
-            "gpuHistory": self._push("gpu", self._gpu.get("usage") or 0.0),
+            "gpuHistory": self._push("gpu", self._gpu.get("usage")),
             "netDownHistory": self._push("netDown", down),
             "netUpHistory": self._push("netUp", up),
             "diskReadHistory": self._push("diskRead", disk_read),
@@ -224,38 +283,23 @@ class Metrics(QObject):
         self._snapshot = snapshot
         self.snapshotChanged.emit()
 
-    def _temperatures(self):
+    def _temperatures(self) -> dict:
         try:
             return psutil.sensors_temperatures()
         except Exception:
             return {}
 
-    def _cpu_temp(self, temperatures):
-        entries = temperatures.get("coretemp", [])
-        package = None
-        hottest = None
-        for entry in entries:
-            if entry.label == "Package id 0":
-                package = entry.current
-            hottest = entry.current if hottest is None else max(hottest, entry.current)
-        if package is not None:
-            return package
-        return hottest
+    def _cpu_temp(self, temperatures: dict):
+        best = None
+        for chip in CPU_TEMP_CHIPS:
+            for entry in temperatures.get(chip, []):
+                if chip == "coretemp" and entry.label == "Package id 0":
+                    return entry.current
+                if entry.current > 0:
+                    best = entry.current if best is None else max(best, entry.current)
+        return best
 
-    def _read_cpu_wait(self):
-        times = psutil.cpu_times()
-        total = times.user + times.nice + times.system + times.idle + times.iowait + times.irq + times.softirq + times.steal
-        iowait = times.iowait
-        if self._previous_cpu_total is not None:
-            delta_total = total - self._previous_cpu_total
-            delta_wait = iowait - self._previous_cpu_iowait
-            if delta_total > 0:
-                self._cpu_wait = max(0.0, delta_wait / delta_total * 100)
-        self._previous_cpu_total = total
-        self._previous_cpu_iowait = iowait
-        return self._cpu_wait
-
-    def _nvme_temp(self, temperatures):
+    def _nvme_temp(self, temperatures: dict):
         for chip, entries in temperatures.items():
             if chip.startswith("nvme") and entries:
                 return max(entry.current for entry in entries)
@@ -272,6 +316,19 @@ class Metrics(QObject):
                 if entry.current > 0:
                     result.append({"label": entry.label or chip, "rpm": entry.current})
         return result
+
+    def _read_cpu_wait(self):
+        times = psutil.cpu_times()
+        total = times.user + times.nice + times.system + times.idle + times.iowait + times.irq + times.softirq + times.steal
+        iowait = times.iowait
+        if self._previous_cpu_total is not None:
+            delta_total = total - self._previous_cpu_total
+            delta_wait = iowait - self._previous_cpu_iowait
+            if delta_total > 0:
+                self._cpu_wait = max(0.0, delta_wait / delta_total * 100)
+        self._previous_cpu_total = total
+        self._previous_cpu_iowait = iowait
+        return self._cpu_wait
 
     def _read_cpu_freq(self):
         base = "/sys/devices/system/cpu/cpufreq"
@@ -314,32 +371,7 @@ class Metrics(QObject):
             "--query-gpu=utilization.gpu,temperature.gpu,power.draw,memory.used,memory.total,clocks.sm,fan.speed,power.limit",
             "--format=csv,noheader,nounits",
         ])
-        lines = [line for line in output.strip().splitlines() if line.strip()]
-        if not lines:
-            self._gpu = {}
-            return
-
-        def number(parts, index):
-            try:
-                return float(parts[index])
-            except (ValueError, IndexError):
-                return None
-
-        # Several GPUs are aggregated: sums for memory and power, peaks for the rest.
-        summed = {"power": 0.0, "vramUsed": 0.0, "vramTotal": 0.0}
-        peaked = {"usage": None, "temp": None, "clock": None, "fan": None, "powerLimit": None}
-        for line in lines:
-            parts = [part.strip() for part in line.split(",")]
-            for key, index in (("usage", 0), ("temp", 1), ("power", 2), ("vramUsed", 3),
-                               ("vramTotal", 4), ("clock", 5), ("fan", 6), ("powerLimit", 7)):
-                value = number(parts, index)
-                if value is None:
-                    continue
-                if key in summed:
-                    summed[key] += value
-                elif peaked[key] is None or value > peaked[key]:
-                    peaked[key] = value
-        self._gpu = {**peaked, **summed}
+        self._gpu = parse_nvidia_smi(output)
 
     def _poll_processes(self) -> None:
         now = time.monotonic()
@@ -380,7 +412,7 @@ class Metrics(QObject):
     def _poll_mounts(self) -> None:
         result = []
         seen = set()
-        for partition in psutil.disk_partitions(all=False):
+        for partition in sorted(psutil.disk_partitions(all=False), key=lambda item: (item.mountpoint != "/", item.mountpoint)):
             mount = partition.mountpoint
             # Bind mounts and btrfs subvolumes share the same device.
             if mount in seen or partition.device in seen or partition.fstype in ("squashfs", "tmpfs", "devtmpfs", "overlay"):
@@ -400,6 +432,7 @@ class Metrics(QObject):
                 "mount": mount,
                 "percent": usage.percent,
                 "used": usage.used,
+                "free": usage.free,
                 "total": usage.total,
             })
         result.sort(key=lambda item: (item["mount"] != "/", -item["total"]))

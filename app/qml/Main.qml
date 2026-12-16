@@ -41,7 +41,7 @@ Window {
     readonly property int columnCount: Math.max(1, Math.min(3, Math.floor((width - 40) / 460)))
     readonly property int gridRows: Math.ceil(sectionIds.length / columnCount)
     readonly property real gridSpacing: Math.round(scaleFactor * 12)
-    readonly property real cellHeight: Math.max(80, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
+    readonly property real cellHeight: Math.max(110, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
     readonly property var chartColors: darkMode
         ? ["#84B8CC", "#C99BA5", "#A8C99B"]
         : ["#2F6B80", "#8A4A58", "#5E7A4E"]
@@ -52,7 +52,9 @@ Window {
             var result = 0
             if (series) {
                 for (var i = 0; i < series.length; i++) {
-                    result = Math.max(result, series[i])
+                    if (series[i] !== null && isFinite(series[i])) {
+                        result = Math.max(result, series[i])
+                    }
                 }
             }
             return result
@@ -71,10 +73,10 @@ Window {
         readonly property color accent: win.palette.accent
         readonly property color accentSoft: win.palette.accentSoft
         readonly property color textColor: win.palette.text
-        readonly property color dimColor: win.palette.dim
+        readonly property color dim: win.palette.dim
         readonly property color faintColor: win.palette.faint
-        readonly property color warnColor: win.palette.warn
-        readonly property color critColor: win.palette.crit
+        readonly property color warn: win.palette.warn
+        readonly property color crit: win.palette.crit
         readonly property string fontFamily: "JetBrains Mono"
         readonly property int fTiny: win.scaledFont(13)
         readonly property int fSmall: win.scaledFont(16)
@@ -106,7 +108,7 @@ Window {
             onDoubleTapped: win.darkMode = !win.darkMode
         }
 
-        // Premium touch: a hairline highlight across the top edge.
+        // Hairline highlight across the top edge.
         Rectangle {
             anchors.top: parent.top
             anchors.left: parent.left
@@ -186,52 +188,79 @@ Window {
             }
 
             // Sections in a uniform grid; the last one spans the leftover columns.
-            GridLayout {
-                id: sectionsArea
+            // Scrolls when the window is too short for every card.
+            Flickable {
+                id: sectionFlick
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                columns: win.columnCount
-                columnSpacing: win.gridSpacing
-                rowSpacing: win.gridSpacing
+                clip: true
+                contentWidth: width
+                contentHeight: gridContent.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
 
-                Repeater {
-                    model: win.sectionIds
+                WheelHandler {
+                    onWheel: function (event) {
+                        var limit = Math.max(0, sectionFlick.contentHeight - sectionFlick.height)
+                        sectionFlick.contentY = Math.max(0, Math.min(limit, sectionFlick.contentY - event.angleDelta.y / 2))
+                    }
+                }
 
-                    delegate: Loader {
-                        id: cellLoader
+                GridLayout {
+                    id: gridContent
+                    width: sectionFlick.width
+                    columns: win.columnCount
+                    columnSpacing: win.gridSpacing
+                    rowSpacing: win.gridSpacing
 
-                        required property string modelData
-                        required property int index
+                    Repeater {
+                        model: win.sectionIds
 
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredHeight: win.cellHeight
-                        Layout.columnSpan: index === win.sectionIds.length - 1
-                            ? (win.columnCount - (index % win.columnCount))
-                            : 1
+                        delegate: Loader {
+                            id: cellLoader
 
-                        sourceComponent: {
-                            switch (modelData) {
-                            case "cpu": return cpuComponent
-                            case "ram": return ramComponent
-                            case "gpu": return gpuComponent
-                            case "net": return netComponent
-                            case "storage": return storageComponent
-                            case "top": return topComponent
-                            case "history": return historyComponent
+                            required property string modelData
+                            required property int index
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: win.cellHeight
+                            Layout.columnSpan: index === win.sectionIds.length - 1
+                                ? (win.columnCount - (index % win.columnCount))
+                                : 1
+
+                            sourceComponent: {
+                                switch (modelData) {
+                                case "cpu": return cpuComponent
+                                case "ram": return ramComponent
+                                case "gpu": return gpuComponent
+                                case "net": return netComponent
+                                case "storage": return storageComponent
+                                case "top": return topComponent
+                                case "history": return historyComponent
+                                }
+                                return null
                             }
-                            return null
-                        }
 
-                        onLoaded: {
-                            item.width = Qt.binding(function () {
-                                return cellLoader.width
-                            })
-                            item.height = Qt.binding(function () {
-                                return cellLoader.height
-                            })
+                            onLoaded: {
+                                item.width = Qt.binding(function () {
+                                    return cellLoader.width
+                                })
+                                item.height = Qt.binding(function () {
+                                    return cellLoader.height
+                                })
+                            }
                         }
                     }
+                }
+
+                Rectangle {
+                    visible: sectionFlick.contentHeight > sectionFlick.height
+                    width: 4
+                    radius: 2
+                    color: themeTokens.faintColor
+                    opacity: 0.6
+                    x: sectionFlick.width - width
+                    y: sectionFlick.visibleArea.yPosition * sectionFlick.height
+                    height: sectionFlick.visibleArea.heightRatio * sectionFlick.height
                 }
             }
 
@@ -263,6 +292,15 @@ Window {
                     text: "· fan " + ((win.snap.fans || []).length > 0 ? Math.round(win.snap.fans[0].rpm) + " rpm" : "")
                 }
 
+                MText {
+                    theme: themeTokens
+                    font.pixelSize: themeTokens.fTiny
+                    color: themeTokens.crit
+                    opacity: 0.85
+                    visible: win.snap.sources !== undefined && !win.snap.sources.gpu
+                    text: "· gpu n/a"
+                }
+
                 Item {
                     Layout.fillWidth: true
                 }
@@ -286,7 +324,7 @@ Window {
                 primaryText: Fmt.percent(win.snap.cpuUsage)
                 secondaryText: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--"
                 tertiaryText: Fmt.temperature(win.snap.cpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor)
+                tertiaryColor: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dim)
                 quaternaryText: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : ""
                 quaternaryColor: themeTokens.faintColor
             }
@@ -342,9 +380,9 @@ Window {
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.gpuUsage)
                 tertiaryText: Fmt.temperature(win.snap.gpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor)
+                tertiaryColor: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dim)
                 quaternaryText: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "--"
-                quaternaryColor: themeTokens.dimColor
+                quaternaryColor: themeTokens.dim
             }
 
             DetailRow {
@@ -362,6 +400,11 @@ Window {
                     }
                     if (Fmt.isNumber(win.snap.gpuPowerLimit)) {
                         result.push({ text: "limit " + Math.round(win.snap.gpuPowerLimit) + " W" })
+                    }
+                    if (result.length === 0) {
+                        result.push({ text: "no NVIDIA GPU" })
+                    } else {
+                        result.push({ text: "aggregated" })
                     }
                     return result
                 }
@@ -381,16 +424,25 @@ Window {
                 label: "NET"
                 sparkValues: win.snap.netDownHistory || []
                 sparkValues2: win.snap.netUpHistory || []
-                lineColor2: themeTokens.warnColor
+                lineColor2: themeTokens.warn
                 primaryText: "↓ " + Fmt.rate(win.snap.netDown)
+                secondaryText: "↑ " + Fmt.rate(win.snap.netUp)
             }
 
             DetailRow {
                 theme: themeTokens
-                parts: [
-                    { text: "↑ " + Fmt.rate(win.snap.netUp) },
-                    { text: win.snap.ip || "--" }
-                ]
+                parts: {
+                    var address = win.snap.ip || ""
+                    var space = address.indexOf(" ")
+                    var result = []
+                    if (space > 0) {
+                        result.push({ text: address.substring(0, space) })
+                        result.push({ text: address.substring(space + 1) })
+                    } else {
+                        result.push({ text: "no address" })
+                    }
+                    return result
+                }
             }
         }
     }
@@ -407,25 +459,15 @@ Window {
                 label: "STOR"
                 sparkValues: win.snap.diskReadHistory || []
                 sparkValues2: win.snap.diskWriteHistory || []
-                lineColor2: themeTokens.warnColor
+                lineColor2: themeTokens.warn
                 primaryText: Fmt.temperature(win.snap.nvmeTemp)
                 secondaryText: "R " + Fmt.rate(win.snap.diskRead)
+                tertiaryText: "W " + Fmt.rate(win.snap.diskWrite)
             }
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Math.round(themeTokens.fSmall * 0.7)
-
-                Item {
-                    Layout.preferredWidth: themeTokens.labelWidth
-                }
-
-                MText {
-                    theme: themeTokens
-                    faint: true
-                    font.pixelSize: themeTokens.fTiny
-                    text: "W " + Fmt.rate(win.snap.diskWrite)
-                }
+                spacing: 1
 
                 Repeater {
                     model: win.snap.mounts || []
@@ -433,13 +475,20 @@ Window {
                     delegate: RowLayout {
                         required property var modelData
 
+                        Layout.fillWidth: true
                         spacing: Math.round(themeTokens.fTiny * 0.5)
+
+                        Item {
+                            Layout.preferredWidth: themeTokens.labelWidth
+                        }
 
                         MText {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
+                            Layout.preferredWidth: Math.round(themeTokens.fTiny * 5)
                             text: modelData.name
+                            elide: Text.ElideRight
                         }
 
                         Rectangle {
@@ -453,7 +502,11 @@ Window {
                                 width: parent.width * Math.min(1, Math.max(0, modelData.percent / 100))
                                 height: parent.height
                                 radius: parent.radius
-                                color: modelData.percent >= 85 ? themeTokens.critColor : themeTokens.accent
+                                color: modelData.percent >= 85
+                                    ? themeTokens.crit
+                                    : modelData.percent >= 70
+                                        ? themeTokens.warn
+                                        : themeTokens.accent
                             }
                         }
 
@@ -461,13 +514,22 @@ Window {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: Math.round(themeTokens.fTiny * 4)
                             text: Math.round(modelData.percent) + "%"
                         }
-                    }
-                }
 
-                Item {
-                    Layout.fillWidth: true
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            text: Fmt.gib(modelData.used) + " / " + Fmt.gib(modelData.total) + " GiB"
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                    }
                 }
             }
         }
@@ -497,6 +559,37 @@ Window {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     spacing: 2
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Math.round(themeTokens.fSmall * 0.7)
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            text: "PROCESS"
+                            Layout.fillWidth: true
+                        }
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
+                            text: "CPU"
+                        }
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
+                            text: "RAM"
+                        }
+                    }
 
                     Repeater {
                         model: (win.snap.top || []).slice(0, 5)
@@ -548,6 +641,7 @@ Window {
                 Layout.fillHeight: true
                 spacing: Math.round(themeTokens.fTiny * 0.4)
 
+                // Legend
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Math.round(themeTokens.fSmall * 0.6)
@@ -609,37 +703,139 @@ Window {
                     }
                 }
 
-                Item {
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    spacing: Math.round(themeTokens.fTiny * 0.5)
 
-                    Sparkline {
-                        anchors.fill: parent
-                        values: win.snap.cpuHistory || []
-                        lineColor: win.chartColors[0]
-                        fixedMax: win.chartMax
-                        lineWidth: 1.5
-                        showBaseline: true
+                    // Y axis
+                    ColumnLayout {
+                        Layout.preferredWidth: Math.round(themeTokens.fTiny * 3.6)
+                        Layout.fillHeight: true
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            text: Math.round(win.chartMax) + "%"
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            text: Math.round(win.chartMax / 2) + "%"
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        MText {
+                            theme: themeTokens
+                            faint: true
+                            font.pixelSize: themeTokens.fTiny
+                            text: "0%"
+                        }
                     }
 
-                    Sparkline {
-                        anchors.fill: parent
-                        values: win.snap.ramHistory || []
-                        lineColor: win.chartColors[1]
-                        fixedMax: win.chartMax
-                        lineWidth: 1.5
-                        filled: false
-                        showBaseline: false
-                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 2
 
-                    Sparkline {
-                        anchors.fill: parent
-                        values: win.snap.gpuHistory || []
-                        lineColor: win.chartColors[2]
-                        fixedMax: win.chartMax
-                        lineWidth: 1.5
-                        filled: false
-                        showBaseline: false
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            // Coordinate grid
+                            Canvas {
+                                id: gridCanvas
+                                anchors.fill: parent
+                                onPaint: {
+                                    var ctx = getContext("2d")
+                                    ctx.clearRect(0, 0, width, height)
+                                    ctx.strokeStyle = Qt.rgba(0.5, 0.5, 0.5, 0.16)
+                                    ctx.lineWidth = 1
+                                    for (var i = 1; i < 4; i++) {
+                                        var y = Math.round(height * i / 4) + 0.5
+                                        ctx.beginPath()
+                                        ctx.moveTo(0, y)
+                                        ctx.lineTo(width, y)
+                                        ctx.stroke()
+                                    }
+                                    for (var j = 1; j < 3; j++) {
+                                        var x = Math.round(width * j / 3) + 0.5
+                                        ctx.beginPath()
+                                        ctx.moveTo(x, 0)
+                                        ctx.lineTo(x, height)
+                                        ctx.stroke()
+                                    }
+                                }
+                                onWidthChanged: requestPaint()
+                                onHeightChanged: requestPaint()
+                                Component.onCompleted: requestPaint()
+                            }
+
+                            Sparkline {
+                                anchors.fill: parent
+                                values: win.snap.cpuHistory || []
+                                lineColor: win.chartColors[0]
+                                fixedMax: win.chartMax
+                                lineWidth: 1.5
+                                showBaseline: true
+                            }
+
+                            Sparkline {
+                                anchors.fill: parent
+                                values: win.snap.ramHistory || []
+                                lineColor: win.chartColors[1]
+                                fixedMax: win.chartMax
+                                lineWidth: 1.5
+                                filled: false
+                                showBaseline: false
+                            }
+
+                            Sparkline {
+                                anchors.fill: parent
+                                values: win.snap.gpuHistory || []
+                                lineColor: win.chartColors[2]
+                                fixedMax: win.chartMax
+                                lineWidth: 1.5
+                                filled: false
+                                showBaseline: false
+                            }
+                        }
+
+                        // Time marks
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            MText {
+                                theme: themeTokens
+                                faint: true
+                                font.pixelSize: themeTokens.fTiny
+                                text: "60 s"
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            MText {
+                                theme: themeTokens
+                                faint: true
+                                font.pixelSize: themeTokens.fTiny
+                                text: "30 s"
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            MText {
+                                theme: themeTokens
+                                faint: true
+                                font.pixelSize: themeTokens.fTiny
+                                text: "now"
+                            }
+                        }
                     }
                 }
             }

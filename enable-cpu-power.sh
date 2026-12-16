@@ -10,4 +10,4 @@ sudo chmod 0444 /sys/class/powercap/intel-rapl:*/energy_uj
 echo "Готово. RAPL-энергия теперь читается без root:"
 head -c 32 /sys/class/powercap/intel-rapl:0/energy_uj
 echo
-echo "После этого виджет покажет ватты CPU (нужен перезапуск plasmashell)."
+echo "После этого Vitals покажет ватты CPU."

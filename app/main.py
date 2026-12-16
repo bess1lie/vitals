@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SubQ System Monitor application entry point."""
+"""Vitals application entry point."""
 
 import sys
 from pathlib import Path
