@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 
-// A metric card: headline value, full-width sparkline, wrapping details.
-// Only the first line is horizontal and it holds at most two values, so text
-// can never overlap: everything else wraps in the Flow below the graph.
+// A metric card: headline value, a fixed-height sparkline, then labelled
+// detail chips that wrap. Only the first line is horizontal and it holds at
+// most two values, so text can never overlap.
 ColumnLayout {
     id: row
 
@@ -21,7 +21,7 @@ ColumnLayout {
     property string secondaryText: ""
     property color secondaryColor: theme ? theme.dimColor : "gray"
 
-    // Details rendered as a wrapping list: [{ text: "42°C", color: "#..." }, ...]
+    // Detail chips: [{ text: "42°C", label: "TEMP", color: "#..." }, ...]
     property var extraParts: []
 
     property real labelWidth: theme ? theme.labelWidth : 48
@@ -31,7 +31,6 @@ ColumnLayout {
     property real density: theme ? theme.density : 1
 
     spacing: Math.round((theme ? theme.fTiny : 12) * 0.3)
-    Layout.fillHeight: true
 
     // Line 1: name, headline value, optional second value.
     RowLayout {
@@ -40,11 +39,11 @@ ColumnLayout {
 
         MText {
             theme: row.theme
+            mono: false
             dim: true
             visible: row.showLabel
             text: row.label
             font.pixelSize: row.theme ? row.theme.fSmall : 16
-            font.letterSpacing: 1
             Layout.preferredWidth: row.showLabel ? row.labelWidth : 0
         }
 
@@ -74,13 +73,11 @@ ColumnLayout {
         }
     }
 
-    // Line 2: the graph uses the whole width.
+    // Line 2: the graph uses the whole width at a predictable height.
     Sparkline {
         visible: row.showSpark
         Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.minimumHeight: 8
-        Layout.preferredHeight: row.theme ? Math.round(row.theme.fSmall * 1.6) : 24
+        Layout.preferredHeight: row.theme ? Math.round(row.theme.fSmall * 2) : 28
         values: row.sparkValues
         values2: row.sparkValues2
         lineColor: row.lineColor
@@ -90,33 +87,34 @@ ColumnLayout {
         lineWidth: row.sparkLineWidth
     }
 
-    // Line 3: details wrap instead of competing for one line.
+    // Line 3: labelled detail chips wrap instead of competing for one line.
     Flow {
         Layout.fillWidth: true
-        spacing: Math.round((theme ? theme.fTiny : 12) * 0.45)
+        spacing: Math.round((theme ? theme.fTiny : 12) * 0.8)
 
         Repeater {
             model: row.extraParts
 
-            delegate: RowLayout {
+            delegate: ColumnLayout {
                 required property var modelData
-                required property int index
 
-                spacing: Math.round((row.theme ? row.theme.fTiny : 12) * 0.45)
+                spacing: 0
 
                 MText {
                     theme: row.theme
-                    faint: true
-                    visible: index > 0
-                    text: "·"
+                    color: modelData.color !== undefined ? modelData.color : (row.theme ? row.theme.dimColor : "gray")
+                    text: modelData.text !== undefined ? modelData.text : ""
                     font.pixelSize: row.theme ? row.theme.fTiny : 12
                 }
 
                 MText {
                     theme: row.theme
-                    color: modelData.color !== undefined ? modelData.color : (row.theme ? row.theme.faintColor : "gray")
-                    text: modelData.text !== undefined ? modelData.text : ""
-                    font.pixelSize: row.theme ? row.theme.fTiny : 12
+                    mono: false
+                    faint: true
+                    visible: modelData.label !== undefined && String(modelData.label).length > 0
+                    text: modelData.label !== undefined ? modelData.label : ""
+                    font.pixelSize: row.theme ? Math.max(8, Math.round(row.theme.fTiny * 0.78)) : 9
+                    font.letterSpacing: 1
                 }
             }
         }

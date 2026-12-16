@@ -41,7 +41,7 @@ Window {
     readonly property int columnCount: Math.max(1, Math.min(3, Math.floor((width - 40) / 460)))
     readonly property int gridRows: Math.ceil(sectionIds.length / columnCount)
     readonly property real gridSpacing: Math.round(scaleFactor * 12)
-    readonly property real cellHeight: Math.max(110, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
+    readonly property real cellHeight: Math.max(150, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
     readonly property var chartColors: darkMode
         ? ["#84B8CC", "#C99BA5", "#A8C99B"]
         : ["#2F6B80", "#8A4A58", "#5E7A4E"]
@@ -80,7 +80,7 @@ Window {
         readonly property string fontFamily: "JetBrains Mono"
         readonly property int fTiny: win.scaledFont(13)
         readonly property int fSmall: win.scaledFont(16)
-        readonly property int fValue: win.scaledFont(20)
+        readonly property int fValue: win.scaledFont(22)
         readonly property real labelWidth: Math.round(win.scaledFont(16) * 3.6)
         readonly property bool showLabels: true
         readonly property bool sparkFilled: true
@@ -106,9 +106,12 @@ Window {
         var address = String(snap.ip || "")
         var space = address.indexOf(" ")
         if (space <= 0) {
-            return [{ text: "no address" }]
+            return [{ text: "none", label: "ADDRESS" }]
         }
-        return [{ text: address.substring(0, space) }, { text: address.substring(space + 1) }]
+        return [
+            { text: address.substring(0, space), label: "IFACE" },
+            { text: address.substring(space + 1), label: "IP" }
+        ]
     }
 
     Rectangle {
@@ -180,11 +183,12 @@ Window {
 
                 MText {
                     theme: themeTokens
+                    mono: false
                     dim: true
                     text: "VITALS"
                     font.pixelSize: themeTokens.fTiny
-                    font.letterSpacing: 3
-                    font.weight: Font.DemiBold
+                    font.letterSpacing: 2
+                    font.weight: Font.Medium
                 }
 
                 Item {
@@ -342,11 +346,11 @@ Window {
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.cpuUsage)
                 extraParts: win.parts([
-                    { text: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--" },
-                    { text: Fmt.temperature(win.snap.cpuTemp), color: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor) },
-                    { text: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : "" },
-                    { text: (win.snap.coreCount || 0) + " threads" },
-                    { text: "wait " + Fmt.percent(win.snap.cpuWait) }
+                    { text: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--", label: "FREQ" },
+                    { text: Fmt.temperature(win.snap.cpuTemp), label: "TEMP", color: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor) },
+                    { text: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : "", label: "POWER" },
+                    { text: (win.snap.coreCount || 0) + "", label: "THREADS" },
+                    { text: Fmt.percent(win.snap.cpuWait), label: "WAIT" }
                 ])
             }
         }
@@ -366,10 +370,10 @@ Window {
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.ramPercent)
                 extraParts: win.parts([
-                    { text: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal) },
-                    { text: "cache " + Fmt.gib(win.snap.ramCache) + " GiB" },
-                    { text: "swap " + Fmt.percent(win.snap.swapPercent) + " " + Fmt.gibPair(win.snap.swapUsed, win.snap.swapTotal) },
-                    { text: (win.snap.processCount || 0) + " procs" }
+                    { text: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal), label: "USED" },
+                    { text: Fmt.gib(win.snap.ramCache) + " GiB", label: "CACHE" },
+                    { text: Fmt.percent(win.snap.swapPercent), label: "SWAP" },
+                    { text: (win.snap.processCount || 0) + "", label: "PROCS" }
                 ])
             }
         }
@@ -389,12 +393,12 @@ Window {
                 fixedMax: 100
                 primaryText: Fmt.percent(win.snap.gpuUsage)
                 extraParts: win.parts([
-                    { text: Fmt.temperature(win.snap.gpuTemp), color: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor) },
-                    { text: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "" },
-                    { text: Fmt.isNumber(win.snap.gpuClock) ? Math.round(win.snap.gpuClock) + " MHz" : "" },
-                    { text: Fmt.isNumber(win.snap.gpuVramTotal) ? Fmt.mibToGib(win.snap.gpuVramUsed).toFixed(1) + "/" + Fmt.mibToGib(win.snap.gpuVramTotal).toFixed(1) + " GiB" : "" },
-                    { text: Fmt.isNumber(win.snap.gpuFan) ? "fan " + Math.round(win.snap.gpuFan) + "%" : "" },
-                    { text: Fmt.isNumber(win.snap.gpuPowerLimit) ? "limit " + Math.round(win.snap.gpuPowerLimit) + " W" : "" },
+                    { text: Fmt.temperature(win.snap.gpuTemp), label: "TEMP", color: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor) },
+                    { text: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "", label: "POWER" },
+                    { text: Fmt.isNumber(win.snap.gpuClock) ? Math.round(win.snap.gpuClock) + " MHz" : "", label: "CLOCK" },
+                    { text: Fmt.isNumber(win.snap.gpuVramTotal) ? Fmt.mibToGib(win.snap.gpuVramUsed).toFixed(1) + "/" + Fmt.mibToGib(win.snap.gpuVramTotal).toFixed(1) + " GiB" : "", label: "VRAM" },
+                    { text: Fmt.isNumber(win.snap.gpuFan) ? Math.round(win.snap.gpuFan) + "%" : "", label: "FAN" },
+                    { text: Fmt.isNumber(win.snap.gpuPowerLimit) ? Math.round(win.snap.gpuPowerLimit) + " W" : "", label: "LIMIT" },
                     { text: win.snap.gpuCount > 1 ? win.snap.gpuCount + " GPUs aggregated" : "" },
                     { text: win.snap.sources !== undefined && !win.snap.sources.gpu ? "no NVIDIA GPU" : "" }
                 ])
@@ -438,8 +442,8 @@ Window {
                 lineColor2: themeTokens.warnColor
                 primaryText: Fmt.temperature(win.snap.nvmeTemp)
                 extraParts: win.parts([
-                    { text: "R " + Fmt.rate(win.snap.diskRead) },
-                    { text: "W " + Fmt.rate(win.snap.diskWrite) }
+                    { text: "R " + Fmt.rate(win.snap.diskRead), label: "READ" },
+                    { text: "W " + Fmt.rate(win.snap.diskWrite), label: "WRITE" }
                 ])
             }
 
@@ -462,6 +466,7 @@ Window {
 
                         MText {
                             theme: themeTokens
+                            mono: false
                             dim: true
                             font.pixelSize: themeTokens.fTiny
                             Layout.preferredWidth: Math.round(themeTokens.fTiny * 5)
@@ -544,6 +549,7 @@ Window {
 
                         MText {
                             theme: themeTokens
+                            mono: false
                             faint: true
                             font.pixelSize: themeTokens.fTiny
                             text: "PROCESS"
@@ -581,6 +587,7 @@ Window {
 
                             MText {
                                 theme: themeTokens
+                                mono: false
                                 text: modelData.name
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
@@ -626,9 +633,9 @@ Window {
 
                     MText {
                         theme: themeTokens
+                        mono: false
                         dim: true
                         text: "HISTORY"
-                        font.letterSpacing: 1
                         font.pixelSize: themeTokens.fSmall
                     }
 
@@ -658,6 +665,7 @@ Window {
 
                             MText {
                                 theme: themeTokens
+                                mono: false
                                 faint: true
                                 text: modelData.label
                                 font.pixelSize: themeTokens.fTiny
