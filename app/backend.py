@@ -159,7 +159,6 @@ class Metrics(QObject):
         memory = psutil.virtual_memory()
         swap = psutil.swap_memory()
         down, up, disk_read, disk_write = self._rates()
-        net = psutil.net_io_counters()
 
         self._fans = self._read_fans()
         watts = self._read_cpu_watts()
@@ -180,8 +179,6 @@ class Metrics(QObject):
             "swapTotal": swap.total,
             "netDown": down,
             "netUp": up,
-            "netTotalDown": net.bytes_recv if net else None,
-            "netTotalUp": net.bytes_sent if net else None,
             "diskRead": disk_read,
             "diskWrite": disk_write,
             "nvmeTemp": self._read_nvme_temp(),

@@ -447,9 +447,7 @@ Window {
                 theme: themeTokens
                 parts: [
                     { text: "↑ " + Fmt.rate(win.snap.netUp) },
-                    { text: win.snap.ip || "--" },
-                    { text: "total ↓ " + Fmt.bytes(win.snap.netTotalDown) },
-                    { text: "↑ " + Fmt.bytes(win.snap.netTotalUp) }
+                    { text: win.snap.ip || "--" }
                 ]
             }
         }
@@ -518,7 +516,6 @@ Window {
                 lineColor2: themeTokens.warnColor
                 primaryText: Fmt.temperature(nvmeTemperature.value)
                 secondaryText: "R " + (diskRead.formattedValue.length > 0 ? diskRead.formattedValue : "--")
-                tertiaryText: "W " + (diskWrite.formattedValue.length > 0 ? diskWrite.formattedValue : "--")
             }
 
             RowLayout {
@@ -527,6 +524,13 @@ Window {
 
                 Item {
                     Layout.preferredWidth: themeTokens.labelWidth
+                }
+
+                MText {
+                    theme: themeTokens
+                    faint: true
+                    font.pixelSize: themeTokens.fTiny
+                    text: "W " + (diskWrite.formattedValue.length > 0 ? diskWrite.formattedValue : "--")
                 }
 
                 Repeater {
@@ -541,7 +545,7 @@ Window {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
-                            text: modelData.name
+                            text: modelData.mount === "/" ? "/" : modelData.mount.split("/").pop()
                         }
 
                         Rectangle {
@@ -552,10 +556,10 @@ Window {
                             color: themeTokens.faintColor
 
                             Rectangle {
-                                width: parent.width * Math.min(1, Math.max(0, modelData.percent / 100))
+                                width: parent.width * Math.min(1, Math.max(0, modelData.usedPercent / 100))
                                 height: parent.height
                                 radius: parent.radius
-                                color: modelData.percent >= 85 ? themeTokens.critColor : themeTokens.accent
+                                color: modelData.usedPercent >= 85 ? themeTokens.critColor : themeTokens.accent
                             }
                         }
 
@@ -563,7 +567,7 @@ Window {
                             theme: themeTokens
                             dim: true
                             font.pixelSize: themeTokens.fTiny
-                            text: Math.round(modelData.percent) + "%"
+                            text: Math.round(modelData.usedPercent) + "%"
                         }
                     }
                 }
