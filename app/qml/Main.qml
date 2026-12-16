@@ -36,15 +36,30 @@ Window {
     onVisibilityChanged: backend.set_paused(visibility === Window.Minimized || visibility === Window.Hidden)
 
     readonly property var snap: backend.snapshot
-    readonly property var sectionIds: ["cpu", "ram", "gpu", "net", "nvme", "disk", "top"]
+    readonly property var sectionIds: ["cpu", "ram", "gpu", "net", "storage", "top", "history"]
     readonly property real scaleFactor: Math.max(0.85, Math.min(1.35, width / 1100))
     readonly property int columnCount: Math.max(1, Math.min(3, Math.floor((width - 40) / 460)))
-    readonly property var chartColors: darkMode
-        ? ["#5FD3C4", "#6CA8F2", "#E9A85C"]
-        : ["#0A7A68", "#2F6FBF", "#B8722A"]
     readonly property int gridRows: Math.ceil(sectionIds.length / columnCount)
     readonly property real gridSpacing: Math.round(scaleFactor * 12)
     readonly property real cellHeight: Math.max(80, (height - 130 - (gridRows - 1) * gridSpacing) / gridRows)
+    readonly property var chartColors: darkMode
+        ? ["#D98E5F", "#7FA0A8", "#C9B26B"]
+        : ["#A85E2E", "#4F6E78", "#8A7428"]
+
+    // Shared auto-scale for the history chart, so the three series stay comparable.
+    readonly property real chartMax: {
+        function maxOf(series) {
+            var result = 0
+            if (series) {
+                for (var i = 0; i < series.length; i++) {
+                    result = Math.max(result, series[i])
+                }
+            }
+            return result
+        }
+        var observed = Math.max(maxOf(snap.cpuHistory), maxOf(snap.ramHistory), maxOf(snap.gpuHistory))
+        return Math.max(20, Math.ceil(observed / 10) * 10)
+    }
 
     readonly property QtObject themeTokens: QtObject {
         readonly property color window: win.palette.window
@@ -60,7 +75,6 @@ Window {
         readonly property color faintColor: win.palette.faint
         readonly property color warnColor: win.palette.warn
         readonly property color critColor: win.palette.crit
-        readonly property color goodColor: win.palette.good
         readonly property string fontFamily: "JetBrains Mono"
         readonly property int fTiny: win.scaledFont(12)
         readonly property int fSmall: win.scaledFont(15)
@@ -202,9 +216,9 @@ Window {
                             case "ram": return ramComponent
                             case "gpu": return gpuComponent
                             case "net": return netComponent
-                            case "nvme": return nvmeComponent
-                            case "disk": return diskComponent
+                            case "storage": return storageComponent
                             case "top": return topComponent
+                            case "history": return historyComponent
                             }
                             return null
                         }
@@ -263,16 +277,33 @@ Window {
         SectionTile {
             theme: themeTokens
 
+            Metric {
+                id: cpuUsage
+                sensorId: "cpu/all/usage"
+            }
+
+            Metric {
+                id: cpuFrequency
+                sensorId: "cpu/all/averageFrequency"
+                trackHistory: false
+            }
+
+            Metric {
+                id: cpuTemperature
+                sensorId: "cpu/all/averageTemperature"
+                trackHistory: false
+            }
+
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "CPU"
-                sparkValues: win.snap.cpuHistory || []
+                sparkValues: cpuUsage.history
                 fixedMax: 100
-                primaryText: Fmt.percent(win.snap.cpuUsage)
-                secondaryText: Fmt.isNumber(win.snap.cpuFreq) ? (win.snap.cpuFreq / 1000).toFixed(2) + " GHz" : "--"
-                tertiaryText: Fmt.temperature(win.snap.cpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.cpuTemp, themeTokens.dimColor)
+                primaryText: Fmt.percent(cpuUsage.value)
+                secondaryText: cpuFrequency.formattedValue
+                tertiaryText: Fmt.temperature(cpuTemperature.value)
+                tertiaryColor: Fmt.temperatureColor(cpuTemperature.value, themeTokens.dimColor)
                 quaternaryText: Fmt.isNumber(win.snap.cpuWatts) ? win.snap.cpuWatts.toFixed(0) + " W" : ""
                 quaternaryColor: themeTokens.faintColor
             }
@@ -293,14 +324,28 @@ Window {
         SectionTile {
             theme: themeTokens
 
+            Metric {
+                id: ramUsed
+                sensorId: "memory/physical/used"
+                valueTransform: function (value) {
+                    return ramTotal.value > 0 ? value / ramTotal.value * 100 : NaN
+                }
+            }
+
+            Metric {
+                id: ramTotal
+                sensorId: "memory/physical/total"
+                trackHistory: false
+            }
+
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "RAM"
-                sparkValues: win.snap.ramHistory || []
+                sparkValues: ramUsed.history
                 fixedMax: 100
-                primaryText: Fmt.percent(win.snap.ramPercent)
-                secondaryText: Fmt.gibPair(win.snap.ramUsed, win.snap.ramTotal)
+                primaryText: Fmt.percent(ramUsed.value)
+                secondaryText: Fmt.joinedValues(ramUsed.formattedValue, ramTotal.formattedValue)
             }
 
             DetailRow {
@@ -320,16 +365,33 @@ Window {
         SectionTile {
             theme: themeTokens
 
+            Metric {
+                id: gpuUsage
+                sensorId: "gpu/gpu0/usage"
+            }
+
+            Metric {
+                id: gpuTemperature
+                sensorId: "gpu/gpu0/temperature"
+                trackHistory: false
+            }
+
+            Metric {
+                id: gpuPower
+                sensorId: "gpu/gpu0/power"
+                trackHistory: false
+            }
+
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "GPU"
-                sparkValues: win.snap.gpuHistory || []
+                sparkValues: gpuUsage.history
                 fixedMax: 100
-                primaryText: Fmt.percent(win.snap.gpuUsage)
-                tertiaryText: Fmt.temperature(win.snap.gpuTemp)
-                tertiaryColor: Fmt.temperatureColor(win.snap.gpuTemp, themeTokens.dimColor)
-                quaternaryText: Fmt.isNumber(win.snap.gpuPower) ? win.snap.gpuPower.toFixed(0) + " W" : "--"
+                primaryText: Fmt.percent(gpuUsage.value)
+                tertiaryText: Fmt.temperature(gpuTemperature.value)
+                tertiaryColor: Fmt.temperatureColor(gpuTemperature.value, themeTokens.dimColor)
+                quaternaryText: Fmt.isNumber(gpuPower.value) ? gpuPower.value.toFixed(0) + " W" : "--"
                 quaternaryColor: themeTokens.dimColor
             }
 
@@ -361,14 +423,24 @@ Window {
         SectionTile {
             theme: themeTokens
 
+            Metric {
+                id: netDown
+                sensorId: "network/all/download"
+            }
+
+            Metric {
+                id: netUp
+                sensorId: "network/all/upload"
+            }
+
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
                 label: "NET"
-                sparkValues: win.snap.netDownHistory || []
-                sparkValues2: win.snap.netUpHistory || []
+                sparkValues: netDown.history
+                sparkValues2: netUp.history
                 lineColor2: themeTokens.warnColor
-                primaryText: "↓ " + Fmt.rate(win.snap.netDown)
+                primaryText: "↓ " + (netDown.formattedValue.length > 0 ? netDown.formattedValue : "--")
             }
 
             DetailRow {
@@ -384,52 +456,69 @@ Window {
     }
 
     Component {
-        id: nvmeComponent
+        id: storageComponent
 
         SectionTile {
+            id: storageTile
+
             theme: themeTokens
 
-            MetricRow {
-                Layout.fillWidth: true
-                theme: themeTokens
-                label: "NVME"
-                sparkValues: win.snap.nvmeReadHistory || []
-                sparkValues2: win.snap.nvmeWriteHistory || []
-                lineColor2: themeTokens.warnColor
-                primaryText: Fmt.temperature(win.snap.nvmeTemp)
-                tertiaryText: "R " + Fmt.rate(win.snap.nvmeRead)
-                quaternaryText: "W " + Fmt.rate(win.snap.nvmeWrite)
+            Metric {
+                id: nvmeTemperature
+                sensorId: "lmsensors/nvme-pci-0200/temp1"
+                trackHistory: false
             }
 
-            DetailRow {
-                theme: themeTokens
-                parts: {
-                    var result = []
-                    var mounts = win.snap.mounts || []
-                    for (var i = 0; i < mounts.length; i++) {
-                        result.push({ text: mounts[i].name + " " + Math.round(mounts[i].percent) + "%" })
+            Metric {
+                id: diskRead
+                sensorId: "disk/all/read"
+            }
+
+            Metric {
+                id: diskWrite
+                sensorId: "disk/all/write"
+            }
+
+            ExecSource {
+                id: df
+                onFinished: function (output, errorOutput, exitCode) {
+                    var lines = String(output).split("\n")
+                    var parsed = []
+                    for (var i = 1; i < lines.length; i++) {
+                        var fields = lines[i].trim().split(/\s+/)
+                        if (fields.length >= 6) {
+                            parsed.push({
+                                mount: fields[5],
+                                usedPercent: parseInt(fields[4], 10),
+                                used: Number(fields[2]),
+                                total: Number(fields[1])
+                            })
+                        }
                     }
-                    return result
+                    storageTile.mounts = parsed
                 }
             }
-        }
-    }
 
-    Component {
-        id: diskComponent
+            Timer {
+                interval: 15000
+                repeat: true
+                running: true
+                triggeredOnStart: true
+                onTriggered: df.run("df -P -B1 / /mnt/DATA")
+            }
 
-        SectionTile {
-            theme: themeTokens
+            property var mounts: []
 
             MetricRow {
                 Layout.fillWidth: true
                 theme: themeTokens
-                label: "DISK"
-                sparkValues: win.snap.diskReadHistory || []
-                sparkValues2: win.snap.diskWriteHistory || []
+                label: "STOR"
+                sparkValues: diskRead.history
+                sparkValues2: diskWrite.history
                 lineColor2: themeTokens.warnColor
-                primaryText: "R " + Fmt.rate(win.snap.diskRead)
-                secondaryText: "W " + Fmt.rate(win.snap.diskWrite)
+                primaryText: Fmt.temperature(nvmeTemperature.value)
+                secondaryText: "R " + (diskRead.formattedValue.length > 0 ? diskRead.formattedValue : "--")
+                tertiaryText: "W " + (diskWrite.formattedValue.length > 0 ? diskWrite.formattedValue : "--")
             }
 
             RowLayout {
@@ -441,7 +530,7 @@ Window {
                 }
 
                 Repeater {
-                    model: win.snap.mounts || []
+                    model: storageTile.mounts
 
                     delegate: RowLayout {
                         required property var modelData
@@ -490,65 +579,12 @@ Window {
         id: topComponent
 
         SectionTile {
-            id: topTile
-
             theme: themeTokens
-
-            readonly property var processes: (win.snap.top || []).slice(0, 5)
-            readonly property bool showChart: width > themeTokens.fSmall * 42
-            readonly property real chartMax: {
-                function maxOf(series) {
-                    var result = 0
-                    if (series) {
-                        for (var i = 0; i < series.length; i++) {
-                            result = Math.max(result, series[i])
-                        }
-                    }
-                    return result
-                }
-                var observed = Math.max(maxOf(win.snap.cpuHistory), maxOf(win.snap.ramHistory), maxOf(win.snap.gpuHistory))
-                return Math.max(20, Math.ceil(observed / 10) * 10)
-            }
-
-            Component {
-                id: processRow
-
-                RowLayout {
-                    required property var modelData
-
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: Math.round(themeTokens.fSmall * 0.7)
-
-                    MText {
-                        theme: themeTokens
-                        text: modelData.name
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                        Layout.fillWidth: true
-                    }
-
-                    MText {
-                        theme: themeTokens
-                        text: modelData.cpu.toFixed(1) + "%"
-                        horizontalAlignment: Text.AlignRight
-                        Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
-                    }
-
-                    MText {
-                        theme: themeTokens
-                        dim: true
-                        text: modelData.memory.toFixed(1) + "%"
-                        horizontalAlignment: Text.AlignRight
-                        Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
-                    }
-                }
-            }
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: Math.round(themeTokens.fSmall * 1.1)
+                spacing: Math.round(themeTokens.fSmall * 0.7)
 
                 MText {
                     theme: themeTokens
@@ -562,93 +598,148 @@ Window {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredWidth: 100
                     spacing: 2
 
                     Repeater {
-                        model: topTile.processes
-                        delegate: processRow
-                    }
-                }
+                        model: (win.snap.top || []).slice(0, 5)
 
-                // One minute of CPU / RAM / GPU history next to the process list.
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: topTile.showChart ? 220 : 0
-                    visible: topTile.showChart
-                    spacing: Math.round(themeTokens.fTiny * 0.4)
+                        delegate: RowLayout {
+                            required property var modelData
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Math.round(themeTokens.fSmall * 0.6)
-
-                        Item {
                             Layout.fillWidth: true
-                        }
+                            Layout.fillHeight: true
+                            spacing: Math.round(themeTokens.fSmall * 0.7)
 
-                        Repeater {
-                            model: [
-                                { label: "CPU", color: win.chartColors[0] },
-                                { label: "RAM", color: win.chartColors[1] },
-                                { label: "GPU", color: win.chartColors[2] }
-                            ]
+                            MText {
+                                theme: themeTokens
+                                text: modelData.name
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                            }
 
-                            delegate: RowLayout {
-                                required property var modelData
+                            MText {
+                                theme: themeTokens
+                                text: modelData.cpu.toFixed(1) + "%"
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
+                            }
 
-                                spacing: 4
-
-                                Rectangle {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    width: 7
-                                    height: 7
-                                    radius: width / 2
-                                    color: modelData.color
-                                }
-
-                                MText {
-                                    theme: themeTokens
-                                    faint: true
-                                    text: modelData.label
-                                    font.pixelSize: themeTokens.fTiny
-                                }
+                            MText {
+                                theme: themeTokens
+                                dim: true
+                                text: modelData.memory.toFixed(1) + "%"
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: Math.round(themeTokens.fSmall * 4)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: historyComponent
+
+        SectionTile {
+            theme: themeTokens
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Math.round(themeTokens.fTiny * 0.4)
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Math.round(themeTokens.fSmall * 0.6)
+
+                    MText {
+                        theme: themeTokens
+                        dim: true
+                        text: "HISTORY"
+                        font.letterSpacing: 1
+                        font.pixelSize: themeTokens.fSmall
                     }
 
                     Item {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                    }
 
-                        Sparkline {
-                            anchors.fill: parent
-                            values: win.snap.cpuHistory || []
-                            lineColor: win.chartColors[0]
-                            fixedMax: topTile.chartMax
-                            lineWidth: 1.5
-                            showBaseline: true
-                        }
+                    Repeater {
+                        model: [
+                            { label: "CPU", color: win.chartColors[0], value: win.snap.cpuUsage },
+                            { label: "RAM", color: win.chartColors[1], value: win.snap.ramPercent },
+                            { label: "GPU", color: win.chartColors[2], value: win.snap.gpuUsage }
+                        ]
 
-                        Sparkline {
-                            anchors.fill: parent
-                            values: win.snap.ramHistory || []
-                            lineColor: win.chartColors[1]
-                            fixedMax: topTile.chartMax
-                            lineWidth: 1.5
-                            filled: false
-                            showBaseline: false
-                        }
+                        delegate: RowLayout {
+                            required property var modelData
 
-                        Sparkline {
-                            anchors.fill: parent
-                            values: win.snap.gpuHistory || []
-                            lineColor: win.chartColors[2]
-                            fixedMax: topTile.chartMax
-                            lineWidth: 1.5
-                            filled: false
-                            showBaseline: false
+                            spacing: 4
+
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                width: 7
+                                height: 7
+                                radius: width / 2
+                                color: modelData.color
+                            }
+
+                            MText {
+                                theme: themeTokens
+                                faint: true
+                                text: modelData.label
+                                font.pixelSize: themeTokens.fTiny
+                            }
+
+                            MText {
+                                theme: themeTokens
+                                text: Fmt.percent(modelData.value)
+                                font.pixelSize: themeTokens.fTiny
+                            }
                         }
+                    }
+
+                    MText {
+                        theme: themeTokens
+                        faint: true
+                        text: "60 s"
+                        font.pixelSize: themeTokens.fTiny
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    Sparkline {
+                        anchors.fill: parent
+                        values: win.snap.cpuHistory || []
+                        lineColor: win.chartColors[0]
+                        fixedMax: win.chartMax
+                        lineWidth: 1.5
+                        showBaseline: true
+                    }
+
+                    Sparkline {
+                        anchors.fill: parent
+                        values: win.snap.ramHistory || []
+                        lineColor: win.chartColors[1]
+                        fixedMax: win.chartMax
+                        lineWidth: 1.5
+                        filled: false
+                        showBaseline: false
+                    }
+
+                    Sparkline {
+                        anchors.fill: parent
+                        values: win.snap.gpuHistory || []
+                        lineColor: win.chartColors[2]
+                        fixedMax: win.chartMax
+                        lineWidth: 1.5
+                        filled: false
+                        showBaseline: false
                     }
                 }
             }

@@ -2,24 +2,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
   <defs>
     <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#22323d"/>
-      <stop offset="1" stop-color="#0f161b"/>
+      <stop offset="0" stop-color="#241a12"/>
+      <stop offset="1" stop-color="#0f0c0a"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.55" r="0.55">
-      <stop offset="0" stop-color="#5fd3c4" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#5fd3c4" stop-opacity="0"/>
+      <stop offset="0" stop-color="#d98e5f" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#d98e5f" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
   <!-- base tile -->
   <rect x="4" y="4" width="40" height="40" rx="9" fill="url(#base)"/>
   <rect x="4" y="4" width="40" height="40" rx="9" fill="url(#glow)"/>
-  <rect x="4.5" y="4.5" width="39" height="39" rx="8.5" fill="none" stroke="#ffffff" stroke-opacity="0.10"/>
+  <rect x="4.5" y="4.5" width="39" height="39" rx="8.5" fill="none" stroke="#fff1dc" stroke-opacity="0.12"/>
   <rect x="4" y="43" width="40" height="1" fill="#000000" fill-opacity="0.35"/>
 
   <!-- pulse -->
   <path d="M8 25.5 H14 L17.5 19 L22 33 L27 12.5 L31.5 29 L34 25.5 H40"
-        fill="none" stroke="#6fe8d8" stroke-width="3"
+        fill="none" stroke="#dd9668" stroke-width="3"
         stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="40" cy="25.5" r="2" fill="#e8fff9"/>
+  <circle cx="40" cy="25.5" r="2" fill="#ffe9d9"/>
 </svg>

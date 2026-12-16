@@ -47,13 +47,12 @@ class Metrics(QObject):
         self._history_length = history_length
         self._history = {
             key: deque(maxlen=history_length)
-            for key in ("cpu", "ram", "gpu", "netDown", "netUp", "diskRead", "diskWrite", "nvmeRead", "nvmeWrite")
+            for key in ("cpu", "ram", "gpu", "netDown", "netUp", "diskRead", "diskWrite")
         }
         self._snapshot: dict = {}
         self._previous_time = None
         self._previous_net = None
         self._previous_disk = None
-        self._previous_nvme = None
         self._previous_energy = None
         self._previous_energy_time = None
         self._cpu_watts = None
@@ -135,14 +134,13 @@ class Metrics(QObject):
         history.append(float(value) if value is not None else 0.0)
         return list(history)
 
-    def _rates(self) -> tuple[float, float, float, float, float, float]:
+    def _rates(self) -> tuple[float, float, float, float]:
         now = time.monotonic()
         net = psutil.net_io_counters()
         disk = psutil.disk_io_counters()
-        nvme = (psutil.disk_io_counters(perdisk=True) or {}).get("nvme0n1")
 
         delta_time = now - self._previous_time if self._previous_time else 0
-        down = up = disk_read = disk_write = nvme_read = nvme_write = 0.0
+        down = up = disk_read = disk_write = 0.0
         if delta_time > 0:
             if net and self._previous_net:
                 down = max(0.0, (net.bytes_recv - self._previous_net[0]) / delta_time)
@@ -150,21 +148,17 @@ class Metrics(QObject):
             if disk and self._previous_disk:
                 disk_read = max(0.0, (disk.read_bytes - self._previous_disk[0]) / delta_time)
                 disk_write = max(0.0, (disk.write_bytes - self._previous_disk[1]) / delta_time)
-            if nvme and self._previous_nvme:
-                nvme_read = max(0.0, (nvme.read_bytes - self._previous_nvme[0]) / delta_time)
-                nvme_write = max(0.0, (nvme.write_bytes - self._previous_nvme[1]) / delta_time)
 
         self._previous_time = now
         self._previous_net = (net.bytes_recv, net.bytes_sent) if net else None
         self._previous_disk = (disk.read_bytes, disk.write_bytes) if disk else None
-        self._previous_nvme = (nvme.read_bytes, nvme.write_bytes) if nvme else None
-        return down, up, disk_read, disk_write, nvme_read, nvme_write
+        return down, up, disk_read, disk_write
 
     def _tick(self) -> None:
         cpu = psutil.cpu_percent(None)
         memory = psutil.virtual_memory()
         swap = psutil.swap_memory()
-        down, up, disk_read, disk_write, nvme_read, nvme_write = self._rates()
+        down, up, disk_read, disk_write = self._rates()
         net = psutil.net_io_counters()
 
         self._fans = self._read_fans()
@@ -190,8 +184,6 @@ class Metrics(QObject):
             "netTotalUp": net.bytes_sent if net else None,
             "diskRead": disk_read,
             "diskWrite": disk_write,
-            "nvmeRead": nvme_read,
-            "nvmeWrite": nvme_write,
             "nvmeTemp": self._read_nvme_temp(),
             "gpuUsage": self._gpu.get("usage"),
             "gpuTemp": self._gpu.get("temp"),
@@ -216,8 +208,6 @@ class Metrics(QObject):
             "netUpHistory": self._push("netUp", up),
             "diskReadHistory": self._push("diskRead", disk_read),
             "diskWriteHistory": self._push("diskWrite", disk_write),
-            "nvmeReadHistory": self._push("nvmeRead", nvme_read),
-            "nvmeWriteHistory": self._push("nvmeWrite", nvme_write),
         }
         self._snapshot = snapshot
         self.snapshotChanged.emit()

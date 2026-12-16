@@ -1,37 +1,37 @@
 .pragma library
 
+// Warm material palette: copper and bone on tinted charcoal.
+// Neutrals carry a few percent of the accent hue instead of being pure gray.
 var dark = {
-    "window": "#05080B",
-    "cardTop": "#111920",
-    "cardBottom": "#0A0F14",
-    "cardBorder": "#1AFFFFFF",
-    "tile": "#0BFFFFFF",
-    "tileBorder": "#17FFFFFF",
-    "text": "#E9F1F5",
-    "dim": "#A3E9F1F5",
-    "faint": "#6EE9F1F5",
-    "accent": "#5ED3C3",
-    "accentSoft": "#2E5ED3C3",
-    "warn": "#E5A96B",
-    "crit": "#F97A7A",
-    "good": "#82D69B"
+    "window": "#0A0908",
+    "cardTop": "#17130F",
+    "cardBottom": "#0F0C0A",
+    "cardBorder": "#1AFFF1DC",
+    "tile": "#0CFFF1DC",
+    "tileBorder": "#18FFF1DC",
+    "text": "#EDE4D3",
+    "dim": "#A6EDE4D3",
+    "faint": "#6BEDE4D3",
+    "accent": "#D98E5F",
+    "accentSoft": "#2ED98E5F",
+    "warn": "#E0B45C",
+    "crit": "#D96A5F"
 }
 
 var light = {
-    "window": "#DFE5EA",
-    "cardTop": "#FFFFFF",
-    "cardBottom": "#EEF2F5",
+    "window": "#EDE8DF",
+    "cardTop": "#FAF7F1",
+    "cardBottom": "#F2EDE4",
     "cardBorder": "#1F000000",
     "tile": "#0A000000",
     "tileBorder": "#1A000000",
-    "text": "#0F1A20",
-    "dim": "#B80F1A20",
-    "faint": "#7A0F1A20",
-    "accent": "#0A7A68",
-    "accentSoft": "#2E0A7A68",
-    "warn": "#A85E14",
-    "crit": "#C0392B",
-    "good": "#1F7A4D"
+    "text": "#221C15",
+    "dim": "#B3221C15",
+    "faint": "#85221C15",
+    "accent": "#9C5528",
+    "accentSoft": "#2E9C5528",
+    "warn": "#8F6218",
+    "crit": "#A63D35"
 }
 
 function palette(isDark) {
