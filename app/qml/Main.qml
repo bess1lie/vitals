@@ -312,7 +312,16 @@ Window {
                     faint: true
                     font.pixelSize: themeTokens.fTiny
                     visible: (win.snap.fans || []).length > 0
-                    text: "· fan " + ((win.snap.fans || []).length > 0 ? Math.round(win.snap.fans[0].rpm) + " rpm" : "")
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: themeTokens.fSmall * 26
+                    text: {
+                        var fans = win.snap.fans || []
+                        var rpms = []
+                        for (var i = 0; i < fans.length; i++) {
+                            rpms.push(Math.round(fans[i].rpm))
+                        }
+                        return "· fan " + rpms.join(" / ") + " rpm"
+                    }
                 }
 
                 MText {

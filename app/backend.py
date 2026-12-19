@@ -314,9 +314,9 @@ class Metrics(QObject):
         except Exception:
             return result
         for chip, entries in fans.items():
-            for entry in entries:
+            for index, entry in enumerate(entries):
                 if entry.current > 0:
-                    result.append({"label": entry.label or chip, "rpm": entry.current})
+                    result.append({"label": entry.label or chip + " fan" + str(index + 1), "rpm": entry.current})
         return result
 
     def _read_cpu_wait(self):
