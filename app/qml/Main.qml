@@ -449,11 +449,17 @@ Window {
                 sparkValues: win.snap.diskReadHistory || []
                 sparkValues2: win.snap.diskWriteHistory || []
                 lineColor2: themeTokens.warnColor
-                primaryText: Fmt.temperature(win.snap.nvmeTemp)
-                extraParts: win.parts([
-                    { text: "R " + Fmt.rate(win.snap.diskRead), label: "READ" },
-                    { text: "W " + Fmt.rate(win.snap.diskWrite), label: "WRITE" }
-                ])
+                primaryText: (win.snap.diskTemps && win.snap.diskTemps.length > 0) ? Fmt.temperature(win.snap.diskTemps[0].temp) : "--"
+                extraParts: {
+                    var result = []
+                    var temps = win.snap.diskTemps || []
+                    for (var i = 1; i < temps.length; i++) {
+                        result.push({ text: Fmt.temperature(temps[i].temp), label: temps[i].name })
+                    }
+                    result.push({ text: Fmt.rate(win.snap.diskRead), label: "READ" })
+                    result.push({ text: Fmt.rate(win.snap.diskWrite), label: "WRITE" })
+                    return result
+                }
             }
 
             ColumnLayout {

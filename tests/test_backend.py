@@ -118,6 +118,27 @@ class NvidiaTest(unittest.TestCase):
         self.assertEqual(parse_nvidia_smi("\n\n"), {})
 
 
+class DiskTemperaturesTest(unittest.TestCase):
+    def test_disk_temperatures_are_read_and_named(self):
+        metrics = Metrics(autostart=False)
+        root = Path(tempfile.mkdtemp(prefix="vitals-hwmon-"))
+        chips = [("nvme", 41000), ("nvme", 38000), ("drivetemp", 35500), ("coretemp", 60000), ("nct6779", 48000)]
+        for index, (chip, value) in enumerate(chips):
+            directory = root / ("hwmon" + str(index))
+            directory.mkdir()
+            (directory / "name").write_text(chip)
+            (directory / "temp1_input").write_text(str(value))
+
+        temps = metrics._disk_temps(str(root))
+
+        self.assertEqual([entry["name"] for entry in temps], ["NVME 1", "NVME 2", "SATA"])
+        self.assertEqual([entry["temp"] for entry in temps], [41.0, 38.0, 35.5])
+
+    def test_missing_hwmon_root(self):
+        metrics = Metrics(autostart=False)
+        self.assertEqual(metrics._disk_temps("/nonexistent/hwmon"), [])
+
+
 class MountsTest(unittest.TestCase):
     def test_mounts_are_deduplicated_filtered_and_sorted(self):
         metrics = Metrics(autostart=False)

@@ -16,8 +16,8 @@ a single Qt Quick window with no background daemons.
   `nvidia-smi`; several GPUs are aggregated (sums for memory and power, peaks
   for the rest) and the card says so
 - **Network** - symmetric download / upload speed, interface and IPv4 address
-- **Storage** - NVMe temperature, read / write activity and every detected
-  filesystem with used / total space and a colour-coded fill bar
+- **Storage** - disk temperatures (NVMe and SATA), read / write activity and
+  every detected filesystem with used / total space and a colour-coded fill bar
 - **Top processes** - PROCESS / CPU / RAM columns, computed from CPU-time
   deltas
 - **History** - CPU / RAM / GPU for the last 60 seconds with a grid, a percent
@@ -93,7 +93,8 @@ field is simply hidden.
 - NVIDIA GPUs are read through `nvidia-smi`; AMD and Intel GPUs are not
   queried yet, so the GPU card shows `--` on those systems.
 - Temperatures and fans come from hwmon via psutil, so only chips the kernel
-  exposes are shown.
+  exposes are shown. SATA drive temperatures need the `drivetemp` module
+  (`sudo modprobe drivetemp`, optionally add it to `/etc/modules-load.d`).
 - CPU power needs RAPL; on other systems the value stays hidden.
 - Filesystems smaller than 4 GiB (boot, firmware) are skipped on purpose;
   bind mounts and btrfs subvolumes of the same device are shown once.

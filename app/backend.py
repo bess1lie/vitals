@@ -250,7 +250,7 @@ class Metrics(QObject):
             "netUp": up,
             "diskRead": disk_read,
             "diskWrite": disk_write,
-            "nvmeTemp": self._nvme_temp(temperatures),
+            "diskTemps": self._disk_temps(),
             "gpuUsage": self._gpu.get("usage"),
             "gpuTemp": self._gpu.get("temp"),
             "gpuPower": self._gpu.get("power"),
@@ -301,11 +301,33 @@ class Metrics(QObject):
                     best = entry.current if best is None else max(best, entry.current)
         return best
 
-    def _nvme_temp(self, temperatures: dict):
-        for chip, entries in temperatures.items():
-            if chip.startswith("nvme") and entries:
-                return max(entry.current for entry in entries)
-        return None
+    def _disk_temps(self, root: str = "/sys/class/hwmon") -> list:
+        """Every disk hwmon chip (NVMe, SATA via drivetemp), named."""
+        entries = []
+        try:
+            names = sorted(os.listdir(root))
+        except OSError:
+            return entries
+        for name in names:
+            directory = os.path.join(root, name)
+            chip = read_text(os.path.join(directory, "name"))
+            if not chip.startswith(("nvme", "drivetemp")):
+                continue
+            value = read_text(os.path.join(directory, "temp1_input"))
+            if not value.isdigit():
+                continue
+            entries.append({
+                "kind": "NVME" if chip.startswith("nvme") else "SATA",
+                "temp": int(value) / 1000.0,
+            })
+        totals = {}
+        for entry in entries:
+            totals[entry["kind"]] = totals.get(entry["kind"], 0) + 1
+        counters = {}
+        for entry in entries:
+            counters[entry["kind"]] = counters.get(entry["kind"], 0) + 1
+            entry["name"] = entry["kind"] if totals[entry["kind"]] == 1 else entry["kind"] + " " + str(counters[entry["kind"]])
+        return entries
 
     def _read_fans(self):
         result = []
