@@ -14,7 +14,7 @@ from PySide6.QtGui import QGuiApplication
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 import backend  # noqa: E402
-from backend import Metrics, parse_nvidia_smi  # noqa: E402
+from backend import Metrics, default_interface, parse_nvidia_smi, select_ip  # noqa: E402
 
 _APP = QGuiApplication.instance() or QGuiApplication([])
 GIB = 1024 ** 3
@@ -116,6 +116,34 @@ class NvidiaTest(unittest.TestCase):
     def test_no_gpu_output(self):
         self.assertEqual(parse_nvidia_smi(""), {})
         self.assertEqual(parse_nvidia_smi("\n\n"), {})
+
+
+ADDR_OUTPUT = (
+    "3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n"
+    "4: enp7s0     inet 192.168.1.108/24 brd 192.168.1.255 scope global enp7s0\n"
+    "5: veth1a2b3  inet 169.254.1.1/16 scope global veth1a2b3\n"
+)
+
+
+class IpSelectionTest(unittest.TestCase):
+    def test_default_route_interface_wins_over_docker(self):
+        route = "default via 192.168.1.1 dev enp7s0 proto dhcp metric 100"
+        self.assertEqual(default_interface(route), "enp7s0")
+        self.assertEqual(select_ip(ADDR_OUTPUT, "enp7s0"), "enp7s0 192.168.1.108")
+
+    def test_lowest_metric_default_route_wins(self):
+        route = (
+            "default via 10.0.0.1 dev eth0 proto dhcp metric 200\n"
+            "default via 192.168.1.1 dev enp7s0 proto dhcp metric 100\n"
+        )
+        self.assertEqual(default_interface(route), "enp7s0")
+
+    def test_physical_interface_without_default_route(self):
+        self.assertEqual(select_ip(ADDR_OUTPUT, ""), "enp7s0 192.168.1.108")
+
+    def test_no_physical_interface(self):
+        self.assertEqual(default_interface(""), "")
+        self.assertEqual(select_ip("3: docker0 inet 172.17.0.1/16 scope global docker0", ""), "")
 
 
 class DiskTemperaturesTest(unittest.TestCase):

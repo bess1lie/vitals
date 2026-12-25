@@ -37,6 +37,9 @@ GPU_FIELDS = (
 # hwmon chip names that expose a CPU package temperature.
 CPU_TEMP_CHIPS = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal")
 
+# Virtual interfaces never are the user's LAN address.
+VIRTUAL_IFACE_PREFIXES = ("docker", "veth", "virbr", "br-", "cni", "flannel", "tunl", "lo")
+
 
 def read_text(path: str) -> str:
     try:
@@ -83,6 +86,45 @@ def parse_nvidia_smi(output: str) -> dict:
     result["count"] = len(lines)
     return result
 
+
+
+def default_interface(route_output: str) -> str:
+    """Device of the lowest-metric default route, or '' when there is none."""
+    best_metric = None
+    best_device = ""
+    for line in route_output.splitlines():
+        if not line.startswith("default"):
+            continue
+        device = re.search(r"\bdev\s+(\S+)", line)
+        if not device:
+            continue
+        metric_match = re.search(r"\bmetric\s+(\d+)", line)
+        metric = int(metric_match.group(1)) if metric_match else 0
+        if best_metric is None or metric < best_metric:
+            best_metric = metric
+            best_device = device.group(1)
+    return best_device
+
+
+def select_ip(addr_output: str, preferred_device: str = "") -> str:
+    """Pick the user's LAN address, never a docker/bridge virtual one.
+
+    ``docker0`` etc. usually come first in ``ip addr`` output, so the
+    default-route device wins; otherwise the first physical interface.
+    """
+    candidates = []
+    for line in addr_output.splitlines():
+        match = re.search(r"\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)", line)
+        if not match:
+            continue
+        iface, address = match.group(1), match.group(2)
+        if iface.startswith(VIRTUAL_IFACE_PREFIXES):
+            continue
+        candidates.append((iface, address))
+    for iface, address in candidates:
+        if iface == preferred_device:
+            return iface + " " + address
+    return candidates[0][0] + " " + candidates[0][1] if candidates else ""
 
 class Metrics(QObject):
     snapshotChanged = Signal()
@@ -463,10 +505,6 @@ class Metrics(QObject):
         self._mounts = result[:4]
 
     def _poll_ip(self) -> None:
+        route = run_command(["ip", "-4", "route", "show", "default"])
         output = run_command(["ip", "-o", "-4", "addr", "show", "scope", "global"])
-        for line in output.splitlines():
-            match = re.search(r"\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)", line)
-            if match:
-                self._ip = match.group(1) + " " + match.group(2)
-                return
-        self._ip = ""
+        self._ip = select_ip(output, default_interface(route))
